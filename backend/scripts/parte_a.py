@@ -158,6 +158,7 @@ def pregunta_3(offline: bool, notas: list[str]) -> dict:
         huso = huso_utm(parcela.geometria)
         geodesica = area_geodesica_lados_utm_m2(a_utm(parcela.geometria, huso), huso)
         utm = area_utm_m2(parcela.geometria, huso)
+        utm30 = area_utm_m2(parcela.geometria, 30)
         catastro = parcela.area_catastro_m2
         centro = parcela.geometria.centroid
         k2 = Proj(crs_utm(huso)).get_factors(centro.x, centro.y).areal_scale
@@ -167,7 +168,9 @@ def pregunta_3(offline: bool, notas: list[str]) -> dict:
             f"    geodésica − areaValue {geodesica - catastro:+.2f} m² ({(geodesica / catastro - 1) * 100:+.4f} %)\n"
             f"    UTM − areaValue {utm - catastro:+.2f} m² ({(utm / catastro - 1) * 100:+.4f} %)\n"
             f"    UTM/geodésica − 1 = {(utm / geodesica - 1) * 100:+.4f} %; factor de escala de "
-            f"área UTM en el centroide (pyproj) − 1 = {(k2 - 1) * 100:+.4f} %"
+            f"área UTM en el centroide (pyproj) − 1 = {(k2 - 1) * 100:+.4f} %\n"
+            f"    Con el huso 30 por error (en vez del {huso}): {utm30:.2f} m² "
+            f"({(utm30 / geodesica - 1) * 100:+.2f} % frente a la geodésica)"
         )
         salida[refcat] = {
             "superficie_calculada_m2": round(geodesica, 2),
