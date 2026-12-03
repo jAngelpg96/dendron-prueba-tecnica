@@ -35,6 +35,10 @@ pyproj.datadir.append_data_dir(str(DIR_REJILLAS))
 
 ETRS89 = CRS.from_epsg(4258)
 
+# Margen del área de interés: 0,005° (~550 m) cubre el error de la
+# transformación aproximada con la que se calcula (Ballpark, ~170 m).
+MARGEN_AOI_GRADOS = 0.005
+
 TIPOS_POLIGONALES = ("Polygon", "MultiPolygon")
 
 NOMBRES_TIPO = {
@@ -176,11 +180,18 @@ def validar_entrada(wkt: str | None, crs: str | None) -> EntradaValidada:
 def area_de_interes(geometria: BaseGeometry, crs: CRS) -> AreaOfInterest:
     """Rectángulo en lon/lat que ocupa la finca, para que PROJ elija la operación.
 
-    Se calcula con la transformación por defecto (puede ser aproximada); solo
-    sirve para acotar la zona, nunca para el resultado.
+    Pasos: (1) rectángulo de la finca en su CRS de origen (p. ej. ED50 UTM, en
+    metros); (2) se pasa a lon/lat con la transformación por defecto de pyproj,
+    densificando los bordes (transform_bounds), que puede ser aproximada, con
+    hasta ~170 m de error si cae en la «Ballpark»; (3) se amplía con un margen
+    de MARGEN_AOI_GRADOS (~550 m) para absorber ese error. Solo sirve para
+    elegir la operación; nunca se usa para el resultado. Ampliar la zona hace
+    el criterio de cobertura más estricto, nunca más permisivo.
     """
     aproximada = Transformer.from_crs(crs, ETRS89, always_xy=True)
     oeste, sur, este, norte = aproximada.transform_bounds(*geometria.bounds)
+    oeste, sur = oeste - MARGEN_AOI_GRADOS, sur - MARGEN_AOI_GRADOS
+    este, norte = este + MARGEN_AOI_GRADOS, norte + MARGEN_AOI_GRADOS
     if not (
         all(math.isfinite(v) for v in (oeste, sur, este, norte))
         and -180 <= oeste <= este <= 180
@@ -196,9 +207,13 @@ def transformador_a_etrs89(crs: CRS, aoi: AreaOfInterest) -> Transformer:
     - Nunca usa la «Ballpark» (desplazamiento aproximado, >100 m de error).
     - Si alguna operación necesita la rejilla del IGN y no está, lanza
       RejillaNoDisponible en vez de usar otra peor sin avisar.
+    - La operación se elige con un criterio explícito (ver _elegir_operacion),
+      no por ser la primera de la lista de PROJ.
     - Se usa una operación concreta (no la múltiple de Transformer.from_crs),
       para saber exactamente cuál se ha aplicado.
     """
+    if aoi is None:
+        raise ValueError("Hace falta el área de interés de la finca para elegir la operación.")
     # Se redondea la zona hacia fuera para aprovechar la caché.
     return _transformador(
         crs.to_wkt(),
@@ -232,13 +247,58 @@ def _transformador(crs_wkt: str, oeste: float, sur: float, este: float, norte: f
             f"No se encuentra la rejilla oficial del IGN ({REJILLA_IGN}) en {DIR_REJILLAS}. "
             "Sin ella la transformación desde ED50 sería menos precisa."
         )
-    elegidas = [t for t in grupo.transformers if "Ballpark" not in t.description]
-    if not elegidas:
+    elegida = _elegir_operacion(
+        grupo.transformers,
+        (oeste, sur, este, norte),
+        cambia_datum=crs.geodetic_crs.datum != ETRS89.datum,
+    )
+    if elegida is None:
         raise FincaInvalida(
             f"No hay una transformación precisa desde «{crs.name}» a ETRS89 para la zona "
             "de la finca. Compruebe que el sistema de coordenadas es el correcto."
         )
-    return elegidas[0]
+    return elegida
+
+
+def _elegir_operacion(
+    transformadores: list[Transformer],
+    zona: tuple[float, float, float, float],
+    *,
+    cambia_datum: bool,
+) -> Transformer | None:
+    """Elige la operación con un criterio explícito, sin depender del orden de PROJ.
+
+    Con cambio de datum (p. ej. ED50 → ETRS89):
+      1. Se descartan la «Ballpark» y las de precisión desconocida.
+      2. Solo valen las operaciones cuyo ámbito (rectángulo lon/lat de EPSG)
+         cubre por completo la zona de la finca.
+      3. Gana la de mejor precisión; si empatan, la que usa la rejilla del IGN;
+         si siguen empatadas, la de ámbito más pequeño (la más específica).
+    Sin cambio de datum (p. ej. ETRS89 / UTM 30 → ETRS89) es una conversión
+    matemática exacta en cualquier zona: el «ámbito» es solo el del huso
+    recomendado y no se exige que cubra la finca.
+    """
+    candidatas = [t for t in transformadores if "Ballpark" not in t.description]
+    if not cambia_datum:
+        return min(candidatas, key=lambda t: max(t.accuracy, 0.0), default=None)
+
+    oeste, sur, este, norte = zona
+    cubren = [
+        t
+        for t in candidatas
+        if t.accuracy >= 0
+        and t.area_of_use is not None
+        and t.area_of_use.west <= oeste
+        and t.area_of_use.south <= sur
+        and t.area_of_use.east >= este
+        and t.area_of_use.north >= norte
+    ]
+
+    def criterio(t: Transformer) -> tuple[float, bool, float]:
+        a = t.area_of_use
+        return (t.accuracy, REJILLA_IGN not in t.definition, (a.east - a.west) * (a.north - a.south))
+
+    return min(cubren, key=criterio, default=None)
 
 
 def a_etrs89(geometria: BaseGeometry, crs: CRS) -> GeometriaEtrs89:

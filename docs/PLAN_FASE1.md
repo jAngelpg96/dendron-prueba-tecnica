@@ -95,7 +95,11 @@ Entorno: pyproj 3.8.0, PROJ 9.8.1, shapely 2.2.0, sin rejillas extra y sin red (
 
 - Usar la **operación EPSG «ED50 to ETRS89 (12)»**: rejilla oficial del IGN `es_ign_SPED2ETV2.tif`, precisión 0,2 m, ámbito España peninsular, Baleares, Ceuta y Melilla.
 - ~~`Transformer.from_crs(..., only_best=True)`~~ **Cambiado al implementar (commit 3):** incluso con la rejilla, `only_best=True` devuelve una operación múltiple cuya descripción sigue siendo «unavailable until proj_trans is called» (H-11), así que no se sabría qué operación se ha aplicado. Lo implementado es:
-  - `TransformerGroup(src, "EPSG:4258", always_xy=True, allow_ballpark=False, area_of_interest=<bbox de la finca>)`, y se usa la **primera operación disponible** (la mejor para esa zona), cuya descripción es concreta.
+  - `TransformerGroup(src, "EPSG:4258", always_xy=True, allow_ballpark=False, area_of_interest=<zona de la finca>)`. ~~Se usaba la primera operación disponible.~~ **Corregido tras la revisión del commit 3:** la operación se elige con un **criterio explícito** (`_elegir_operacion`), no por su posición en la lista (sin área de interés, la primera es la (10) de Francia, con unos 8 m de desvío):
+    - Con cambio de datum: se descartan la Ballpark y las de precisión desconocida; solo valen las operaciones cuyo ámbito EPSG (rectángulo lon/lat) **cubre por completo** la zona de la finca; gana la de mejor precisión; si empatan, la que usa la rejilla del IGN; después, la de ámbito más pequeño.
+    - Sin cambio de datum (p. ej. `EPSG:25830` → 4258) es una conversión exacta: no se exige cobertura, porque su «ámbito» es solo el del huso (−6° a 0°) y si no se rechazaría una finca de Lugo escrita en 25830 (T-41).
+    - **Zona de la finca** (`area_de_interes`): rectángulo de la finca en su CRS de origen → lon/lat con la transformación por defecto de pyproj (`transform_bounds`, densificada; puede ser aproximada, hasta ~170 m) → margen de 0,005° (~550 m) → redondeo hacia fuera a 0,01° (para la caché). Ampliarla solo hace más estricto el criterio de cobertura.
+    - **Limitación:** el ámbito EPSG es un rectángulo, no el polígono real (p. ej. el de la (12) también cubre Portugal). Con la rejilla instalada no afecta al resultado en España, porque la (12) es la más precisa en toda la península.
   - Si alguna operación necesita `es_ign_SPED2ETV2.tif` y no está disponible, se lanza `RejillaNoDisponible`, en vez de bajar a Helmert sin avisar.
   - No se usa `best_available` como criterio: en Barcelona es `False` porque falta la rejilla del ICGC (14), de 0,05 m, aunque la (12) del IGN sí está (H-12).
   - Si no hay ninguna operación que no sea «Ballpark» → `FincaInvalida` (p. ej. ED50 en Canarias, H-08).
@@ -154,6 +158,9 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | T-36 | Pinarejos declarado en `EPSG:25830` | No pasa por la rejilla: operación «Inverse of UTM zone 30N»; ida y vuelta < 1e-6 m (pedido en la revisión del commit 3) | R-15 |
 | T-37 | Cuadrado en Cuenca en `EPSG:4326` | No pasa por la rejilla: operación «ETRS89 to WGS 84 (1)», nula; coordenadas iguales (pedido en la revisión del commit 3) | R-15 |
 | T-38 | Coordenadas UTM declaradas como `EPSG:4258` | `FincaInvalida`: «las coordenadas no tienen sentido…» | R-04 |
+| T-39 | Pinarejos, con un espía sobre `TransformerGroup` | Falla si la operación se elige sin área de interés o con una que no cubre la finca; `transformador_a_etrs89(crs, None)` → `ValueError`. Comprobado que falla al quitar `area_of_interest` | R-06 |
+| T-40 | Lista de operaciones sin área de interés (la (10) primero) y la misma invertida | Se elige la (12) en los dos órdenes; en Canarias no se elige ninguna | R-06 |
+| T-41 | Cuadrado en Lugo escrito en `EPSG:23030` y en `EPSG:25830` (fuera de su huso) | (12) y «Inverse of UTM zone 30N» respectivamente; vértice ≈ (−7,55, 43,0) | R-06, R-15 |
 
 ### Matriz requisito → test
 
@@ -164,7 +171,7 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | R-03 | T-08 |
 | R-04 | T-02, T-04, T-12, T-38 |
 | R-05 | T-13, T-27 |
-| R-06 | T-14, T-15, T-16, T-17, T-35 |
+| R-06 | T-14, T-15, T-16, T-17, T-35, T-39, T-40, T-41 |
 | R-07 | T-18, T-19, T-21 |
 | R-08 | T-18 |
 | R-09 | T-11, T-26 |
@@ -173,7 +180,7 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | R-12 | T-28, T-29 |
 | R-13 | T-30, T-31, T-34 |
 | R-14 | T-30, T-32, T-34 |
-| R-15 | T-10, T-36, T-37 |
+| R-15 | T-10, T-36, T-37, T-41 |
 | R-16 | T-18, T-19, T-21; todos sin red |
 
 > Huecos aceptados al quitar tests (A-4): D-04 (El Hierro) y D-07 (coordenadas Z) se implementan según la recomendación de §5, pero **no tienen test**. El caso de CRS geocéntrico (antes T-03) tampoco.
@@ -258,6 +265,9 @@ EOF
 1. **«Con `only_best=True`, si falta la rejilla da error»: era falso.** Devuelve `(inf, inf)` sin lanzar excepción (H-07). Lo he detectado al ejecutarlo. Consecuencia: F-06 comprueba que las coordenadas son finitas y T-16 lo cubre.
 2. **«El Hierro (lon ≈ −18) da huso 27»: era exagerado.** Solo da 27 la parte al oeste de 18°W (Q-01). El problema existe, pero afecta a menos territorio del que dije.
 
+3. **(Revisión del commit 3, detectado por José Ángel)** Elegía la operación como la primera de la lista de PROJ, confiando en que el área de interés la ordenara bien. No era un criterio explícito: sin área de interés la primera es la (10) de Francia (unos 8 m de desvío), y ningún test lo habría detectado (T-14 sigue pasando sin área de interés, porque la (12) también es la primera en ese caso concreto). Corregido con `_elegir_operacion` y T-39 a T-41.
+4. Al probar el criterio de cobertura vi que habría rechazado una finca de Lugo escrita en `EPSG:25830`, porque el ámbito de una conversión UTM es solo el de su huso. Se distingue entre operaciones con y sin cambio de datum.
+
 ## 10. Commits previstos tras la aprobación
 
 1. `chore: estructura backend y dependencias de cálculo`
@@ -266,7 +276,7 @@ EOF
 4. `feat(geo): huso UTM y superficies UTM/geodésica` + tests
 5. `feat(geo): cruce finca-parcelas` + tests
 
-No se hace ningún commit sin que `pytest` pase, y se enseña su salida.
+No se hace ningún commit sin que `pytest` pase, y se enseña su salida. **Desde la revisión del commit 3, los commits los hace José Ángel** (CLAUDE.md §Commits); Claude deja los cambios preparados y propone el mensaje.
 
 ## 11. Rejilla IGN: licencia y tamaño (A-2)
 

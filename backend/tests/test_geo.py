@@ -243,3 +243,67 @@ def test_t38_coordenadas_sin_sentido_para_el_crs_se_rechazan():
         a_etrs89(entrada.geometria, entrada.crs)
     assert "no tienen sentido" in str(error.value)
 
+
+
+# --- T-39 a T-41: elección explícita de la operación ------------------------
+
+
+def test_t39_la_operacion_se_elige_con_el_area_de_interes_de_la_finca(monkeypatch):
+    # Espía sobre TransformerGroup: falla si se llama sin área de interés o con
+    # una que no cubre la finca (p. ej. si alguien quita area_of_interest).
+    import app.geo as geo
+
+    llamadas = []
+    original = geo.TransformerGroup
+
+    def espia(*args, **kwargs):
+        llamadas.append(kwargs.get("area_of_interest"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(geo, "TransformerGroup", espia)
+    geo._transformador.cache_clear()  # que no use una operación ya elegida antes
+
+    resultado = _pinarejos_etrs89()
+
+    assert llamadas, "No se ha consultado TransformerGroup"
+    for aoi in llamadas:
+        assert aoi is not None, "Se ha elegido la operación sin área de interés"
+        oeste, sur, este, norte = resultado.geometria.bounds
+        assert aoi.west_lon_degree <= oeste and aoi.south_lat_degree <= sur
+        assert aoi.east_lon_degree >= este and aoi.north_lat_degree >= norte
+    with pytest.raises(ValueError):
+        geo.transformador_a_etrs89(validar_entrada(PINAREJOS_WKT, "EPSG:23030").crs, None)
+
+
+def test_t40_la_eleccion_no_depende_del_orden_de_la_lista():
+    from app.geo import _elegir_operacion
+
+    # Sin área de interés, PROJ pone primero la (10) de Francia (8 m de desvío).
+    sin_aoi = TransformerGroup(
+        "EPSG:23030", "EPSG:4258", always_xy=True, allow_ballpark=False
+    ).transformers
+    assert "ED50 to ETRS89 (10)" in sin_aoi[0].description
+    zona_pinarejos = (-2.095, 40.24, -2.075, 40.26)
+    for orden in (sin_aoi, list(reversed(sin_aoi))):
+        elegida = _elegir_operacion(orden, zona_pinarejos, cambia_datum=True)
+        assert "ED50 to ETRS89 (12)" in elegida.description
+    # Si ninguna operación cubre la zona (Canarias), no se elige ninguna.
+    assert _elegir_operacion(sin_aoi, (-16.6, 28.2, -16.4, 28.4), cambia_datum=True) is None
+
+
+@pytest.mark.parametrize(
+    ("crs", "operacion_esperada"),
+    [
+        ("EPSG:23030", "ED50 to ETRS89 (12)"),  # fuera de su huso, con cambio de datum
+        ("EPSG:25830", "Inverse of UTM zone 30N"),  # fuera de su huso, conversión exacta
+    ],
+)
+def test_t41_finca_de_lugo_escrita_en_huso_30(crs, operacion_esperada):
+    # Cuadrado de ~100 m en Lugo (lon ≈ -7,55, huso 29) expresado en huso 30.
+    x, y = Transformer.from_crs("EPSG:4258", crs, always_xy=True).transform(-7.55, 43.0)
+    wkt = f"POLYGON (({x} {y}, {x + 100} {y}, {x + 100} {y + 100}, {x} {y + 100}, {x} {y}))"
+    entrada = validar_entrada(wkt, crs)
+    resultado = a_etrs89(entrada.geometria, entrada.crs)
+    assert operacion_esperada in resultado.operacion
+    lon, lat = _primer_vertice(resultado.geometria)
+    assert lon == pytest.approx(-7.55, abs=0.01) and lat == pytest.approx(43.0, abs=0.01)
