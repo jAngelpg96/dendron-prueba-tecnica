@@ -89,7 +89,7 @@ Antes eran afirmaciones sin verificar. Resultado de comprobar cada una con P-01 
 | V-11 | Licencia | **Resuelto (A2-4):** CC BY 4.0, D.G. del Catastro, según los metadatos INSPIRE del servicio (comprobado por José Ángel). La web INSPIRE del Catastro tiene una sección «Licencia de acceso y uso»: <https://www.catastro.hacienda.gob.es/webinspire/index.html#licencia> (PDF: `documentos/Licencia.pdf`, no descargado). Los XML incluyen el comentario «Parcela Catastral de la D.G. del Catastro». |
 | V-12 | **Nuevo.** `numberReturned` coincide con el número de parcelas | **No siempre:** en P-07, `numberReturned="1937"` pero hay 1 936 `wfs:member`, todos `CadastralParcel` y sin refcats repetidas. En P-01 a P-03 coincide. **No se usa `numberReturned` para validar nada**; se cuentan los `member`. |
 | V-13 | **Nuevo.** Geometrías no válidas en datos reales | **Existen.** En P-07, 2 de 1 936: `7341002WK7574S` («Ring Self-intersection», `areaValue` 2 567) y `7445401WK7574N` («Self-intersection», multipolígono degenerado de ~2 m con `areaValue` 0). **En P-01 (Pinarejos), P-02 y P-03, todas son válidas.** P-07 tiene también 14 parcelas con huecos. |
-| V-14 | **Nuevo, sin verificar.** País Vasco y Navarra devuelven `vacio` (A2-3) | No se ha hecho la petición. Si se quiere comprobar: P-08 (§4). |
+| V-14 | País Vasco y Navarra devuelven `vacio` (A2-3) | **Confirmado con P-08** (bbox de ~100 m en el centro urbano de Pamplona, 2026-12-03): HTTP 200, 313 B, 0,12 s, «No records founded for BBOX and SRS provided». La respuesta es **idéntica byte a byte** a la del mar (P-04), así que no se puede distinguir «zona foral» de «sin parcelas» por el contenido: la pista del `motivo` sale de los rectángulos de F2-13. Fixture `bbox_pamplona.xml`. País Vasco no se ha comprobado con una petición. |
 
 ## 4. Peticiones reales al Catastro (pendientes de tu confirmación)
 
@@ -120,10 +120,11 @@ Base: `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx` (la del enunciado, E:48). 
 | P-05 | 200 | 301 B | 0,07 s | `ExceptionReport` | 0: «One or more BBOX values are null» | `bbox_mal_formado.xml` |
 | P-06 | 200 | 332 B | 0,07 s | `ExceptionReport` | 0: «No se ha encontrado la parcela … para el huso 4258» | `parcela_inexistente.xml` |
 | P-07 | 200 | 4 431 695 B | **45,6 s** | `FeatureCollection` | 1 936 (2 no válidas, 14 con hueco, 2 multipolígono) | No se versiona; extracto de 4 parcelas en `extracto_casos_especiales.xml` |
+| P-08 | 200 | 313 B | 0,12 s | `ExceptionReport` | 0: «No records founded…», idéntica a P-04 (Navarra, catastro foral) | `bbox_pamplona.xml` |
 
 Las cabeceras se guardan sin `Set-Cookie`. Un `.gitattributes` evita que git cambie los finales de línea de los XML.
 
-**Opcional, no autorizada:** P-08, un bbox pequeño en Pamplona, para verificar V-14.
+P-08 (autorizada después): `typenames=cp:CadastralParcel&bbox=42.81200000,-1.64700000,42.81300000,-1.64600000`, centro urbano de Pamplona, para verificar V-14.
 
 **Sin petición real** (simulados con `respx`): HTTP ≠ 200, respuesta que no es XML (HTML de error), timeout y error de conexión. No hace falta provocarlos en el servicio real.
 
@@ -180,7 +181,7 @@ Fichero `backend/tests/test_catastro.py`. Ninguno usa la red: `respx` intercepta
 | ID | Decisión | Opciones | Recomendación |
 |---|---|---|---|
 | D2-01 | Qué contiene `CATASTRO_WFS_URL` | (a) Solo el endpoint (`http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx`); los parámetros los pone el código. (b) La URL con `service=...&version=...` ya puestos. | **(a)**, y si trae query se **combina** con la nuestra sin duplicar. Valor por defecto, el del enunciado; documentado en `.env.example`. |
-| D2-02 | Timeout (A2-2) | Valor por defecto, con las mediciones de V-09: P-01 (19 parcelas) 0,69 s; P-07 (1 937 parcelas) 45,6 s, casi todo de servidor (~23 ms por parcela) | **Propuesta: 30 s**, configurable con `CATASTRO_TIMEOUT_S`. Da 40 veces de margen a una finca como Pinarejos y, extrapolando de forma lineal (una sola medición), cubre rectángulos de hasta ~1 300 parcelas. Un rectángulo como P-07 acabaría en `fallida` («el Catastro ha tardado demasiado»), documentado como limitación (D2-08). Un valor mayor bloquearía la API demasiado tiempo (el análisis es síncrono). **Pendiente de tu visto bueno.** |
+| D2-02 | Timeout (A2-2) | Valor por defecto, con las mediciones de V-09 | **Decidido por José Ángel: 30 s**, configurable con `CATASTRO_TIMEOUT_S`. **Justificación:** es una plataforma forestal y se prefiere cubrir fincas grandes. **Mediciones** (una de cada): P-01 (19 parcelas) 0,69 s; P-07 (1 937 parcelas) 45,6 s, con el primer byte a los 44,7 s, es decir, tiempo del servidor, unos **23 ms por parcela**. Extrapolando de forma lineal, 30 s cubren rectángulos de unas 1 300 parcelas; uno como P-07 acabaría en `fallida`. **Coste:** si el Catastro no responde, la API tarda **30 s** en contestar (el análisis es síncrono), y la finca se guarda con la capa `fallida`. **Para la fase del frontend:** el formulario debe avisar de que la consulta al Catastro puede tardar hasta 30 s (ver §8). |
 | D2-03 | `FeatureCollection` **sin** parcelas (no está en la tabla del enunciado) | `vacio` o `fallida` | **`vacio`**: es una respuesta correcta sin datos. Se documenta. |
 | D2-04 | Parcelas que no se pueden leer o no son válidas | — | **Decidido (A2-1):** error de lectura → `fallida` en `catastro.py`; geometría no válida → la decide `analizar_catastro` (F2-12) según toque o no la finca. Nunca se repara. |
 | D2-05 | Dónde va el detalle técnico | Solo `motivo` (llano), o `motivo` + campo extra `detalle` | **`motivo` + `detalle`** (el contrato permite añadir campos, nunca quitar). El frontend muestra `motivo`. |
@@ -210,8 +211,9 @@ Fichero `backend/tests/test_catastro.py`. Ninguno usa la red: `respx` intercepta
 
 ## 8. Limitaciones conocidas
 
-- **País Vasco y Navarra** tienen catastro propio (foral) y no están en el servicio de la D.G. del Catastro: una finca allí dará `vacio` (A2-3; sin verificar, V-14). El `motivo` lo sugiere cuando el bbox cae en esa zona (F2-13).
-- **Rectángulos con muchas parcelas:** el tiempo crece con el número de parcelas (V-09); con el timeout de D2-02 acaban en `fallida`. No se parte el rectángulo (D2-08).
+- **País Vasco y Navarra** tienen catastro propio (foral) y no están en el servicio de la D.G. del Catastro: una finca allí da `vacio` (A2-3; Navarra comprobado con P-08, V-14; País Vasco sin comprobar). El `motivo` lo sugiere cuando el bbox cae en esa zona (F2-13).
+- **Rectángulos con muchas parcelas y tiempo de respuesta:** el tiempo crece con el número de parcelas (~23 ms por parcela, V-09). Con el timeout de 30 s (D2-02), un rectángulo de más de ~1 300 parcelas acabará en `fallida`, y si el Catastro no responde la API tarda 30 s en contestar. No se parte el rectángulo (D2-08).
+- **Nota para la fase 5 (frontend):** el formulario de alta tiene que avisar de que el análisis puede tardar hasta 30 s mientras se consulta al Catastro, y mostrar que está trabajando.
 - **Datos que cambian:** los fixtures son del 2026-12-03; el Catastro real puede devolver otras parcelas más adelante.
 - `numberReturned` no es fiable (V-12) y la codificación declarada no coincide con la real (V-10); el parser no depende de ninguna de las dos.
 
@@ -226,3 +228,22 @@ Fichero `backend/tests/test_catastro.py`. Ninguno usa la red: `respx` intercepta
 7. `feat(analisis): unir Catastro y cruce, parcelas no válidas` + tests
 
 Claude deja cada cambio listo con `pytest` pasando y el mensaje propuesto, y espera al commit antes del siguiente.
+
+## 10. Estado y siguiente paso (2026-12-03)
+
+**Hecho:**
+- Plan aprobado con los cambios A2-1 a A2-5; D2-02 cerrada (30 s, `CATASTRO_TIMEOUT_S`).
+- Dependencias `httpx` 0.29.0, `lxml` 6.2.1 y `respx` 0.23.1 fijadas (commit `afffbbb`).
+- Peticiones P-01 a P-08 hechas; §3 (V-01 a V-14) verificado con sus resultados.
+- Fixtures reales con README, SHA-256 y atribución CC BY 4.0 (commit `76e0602`; P-08 añadido después).
+- Los 64 tests de la fase 1 siguen pasando. **Todavía no hay código de `catastro.py`.**
+
+**Pendiente:**
+1. **Siguiente: commit 4**, `feat(catastro): URLs de bbox y GetParcel con CATASTRO_WFS_URL` (F2-01 a F2-03, D2-01, D2-07; tests T2-01 a T2-03).
+2. Commit 5: parseo del GML (F2-04, F2-07, F2-08, F2-11; T2-04 a T2-06, T2-12 a T2-14).
+3. Commit 6: estados y consulta con timeout de 30 s (F2-05, F2-06, F2-09, F2-10, F2-13; T2-07 a T2-11, T2-15, T2-16).
+4. Commit 7: `app/analisis.py`, que une Catastro y cruce (F2-12; T2-17 a T2-20).
+5. Añadir `CATASTRO_WFS_URL` y `CATASTRO_TIMEOUT_S` a `.env.example` (fase 4, con la API).
+6. Fase 5: aviso de hasta 30 s en el formulario (§8).
+
+Forma de trabajo: un commit cada vez; Claude deja el cambio con `pytest` pasando y el mensaje propuesto, y espera a que José Ángel haga el commit.
