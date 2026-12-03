@@ -1,0 +1,708 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!--Parcela Catastral de la D.G. del Catastro.-->
+<!--La precisión es la que corresponde nominalmente a la escala de captura de la cartografía-->
+<FeatureCollection xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:cp="http://inspire.ec.europa.eu/schemas/cp/4.0" xmlns:gmd="http://www.isotc211.org/2005/gmd" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://inspire.ec.europa.eu/schemas/cp/4.0 http://inspire.ec.europa.eu/schemas/cp/4.0/CadastralParcels.xsd" xmlns="http://www.opengis.net/wfs/2.0" timeStamp="2026-12-03T17:56:29" numberMatched="19" numberReturned="19">
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900025">
+      <cp:areaValue uom="m2">27170</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900025" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900025.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="10">40.247075 -2.081975 40.24727 -2.083579 40.248046 -2.083533 40.247944 -2.082712 40.247867 -2.082102 40.247773 -2.08135 40.24757 -2.079726 40.247238 -2.079835 40.24683 -2.079968 40.247075 -2.081975</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900025</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00025</cp:label>
+      <cp:nationalCadastralReference>16255A50900025</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900025" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.247433 -2.081706</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900026">
+      <cp:areaValue uom="m2">20946</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900026" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900026.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="11">40.247944 -2.082712 40.248046 -2.083533 40.248546 -2.083504 40.248616 -2.083498 40.248312 -2.081091 40.248118 -2.079548 40.24791 -2.079615 40.24757 -2.079726 40.247773 -2.08135 40.247867 -2.082102 40.247944 -2.082712</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900026</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00026</cp:label>
+      <cp:nationalCadastralReference>16255A50900026</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900026" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.24809 -2.081579</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900027">
+      <cp:areaValue uom="m2">48981</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900027" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900027.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="9">40.248312 -2.081091 40.248616 -2.083498 40.249888 -2.083391 40.249717 -2.082119 40.24932 -2.079167 40.248909 -2.079295 40.248461 -2.079436 40.248118 -2.079548 40.248312 -2.081091</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900027</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00027</cp:label>
+      <cp:nationalCadastralReference>16255A50900027</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900027" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.248993 -2.081408</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900028">
+      <cp:areaValue uom="m2">24531</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900028" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900028.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="10">40.249717 -2.082119 40.249888 -2.083391 40.250294 -2.083357 40.250491 -2.083304 40.250435 -2.082934 40.250305 -2.082073 40.250288 -2.081937 40.249919 -2.078993 40.24932 -2.079167 40.249717 -2.082119</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900028</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00028</cp:label>
+      <cp:nationalCadastralReference>16255A50900028</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900028" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.249899 -2.08121</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900029">
+      <cp:areaValue uom="m2">20237</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900029" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900029.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="13">40.250435 -2.082934 40.250491 -2.083304 40.250851 -2.083208 40.250973 -2.083176 40.250965 -2.083113 40.250948 -2.082991 40.250886 -2.082546 40.250373 -2.078863 40.250219 -2.078906 40.249919 -2.078993 40.250288 -2.081937 40.250305 -2.082073 40.250435 -2.082934</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900029</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00029</cp:label>
+      <cp:nationalCadastralReference>16255A50900029</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900029" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.250437 -2.081113</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900040">
+      <cp:areaValue uom="m2">2472</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900040" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900040.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="11">40.251377 -2.083068 40.252202 -2.082847 40.252132 -2.082344 40.252088 -2.082375 40.252055 -2.082409 40.252008 -2.082448 40.251904 -2.082506 40.251788 -2.082558 40.251691 -2.082647 40.251536 -2.082843 40.251377 -2.083068</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900040</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00040</cp:label>
+      <cp:nationalCadastralReference>16255A50900040</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900040" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.25187 -2.082743</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900041">
+      <cp:areaValue uom="m2">49147</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900041" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900041.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="49">40.248776 -2.086951 40.248917 -2.087049 40.249163 -2.087103 40.249556 -2.087143 40.249748 -2.087116 40.24983 -2.087084 40.249895 -2.086983 40.249984 -2.086841 40.250014 -2.086734 40.250079 -2.086692 40.250237 -2.086649 40.250424 -2.08667 40.250558 -2.086723 40.25074 -2.0867 40.250837 -2.086661 40.250912 -2.086563 40.250959 -2.086442 40.251026 -2.086273 40.251101 -2.086172 40.251227 -2.086074 40.251316 -2.085984 40.251422 -2.085793 40.251552 -2.085571 40.251751 -2.085352 40.251794 -2.085288 40.251826 -2.085241 40.251923 -2.085178 40.251994 -2.085136 40.252064 -2.08505 40.252339 -2.084593 40.252391 -2.08452 40.252454 -2.084488 40.252565 -2.084524 40.252628 -2.084513 40.252662 -2.08443 40.2527 -2.084292 40.252899 -2.084131 40.252969 -2.084055 40.253013 -2.083923 40.253048 -2.083655 40.253059 -2.083511 40.250722 -2.084149 40.250258 -2.085281 40.249758 -2.086501 40.249417 -2.086564 40.249074 -2.086627 40.248786 -2.086681 40.248712 -2.086862 40.248776 -2.086951</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900041</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00041</cp:label>
+      <cp:nationalCadastralReference>16255A50900041</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900041" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.25104 -2.085266</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900042">
+      <cp:areaValue uom="m2">6886</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900042" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900042.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="9">40.249417 -2.086564 40.249758 -2.086501 40.250258 -2.085281 40.250722 -2.084149 40.250683 -2.084159 40.250433 -2.084218 40.250384 -2.084224 40.249939 -2.0853 40.249417 -2.086564</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900042</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00042</cp:label>
+      <cp:nationalCadastralReference>16255A50900042</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900042" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.250067 -2.085367</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900043">
+      <cp:areaValue uom="m2">13140</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900043" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900043.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="9">40.248786 -2.086681 40.249074 -2.086627 40.249417 -2.086564 40.249939 -2.0853 40.250384 -2.084224 40.249964 -2.084274 40.249763 -2.084286 40.249332 -2.085342 40.248786 -2.086681</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900043</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00043</cp:label>
+      <cp:nationalCadastralReference>16255A50900043</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900043" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.249587 -2.085437</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900048">
+      <cp:areaValue uom="m2">14643</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900048" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900048.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="12">40.248657 -2.086801 40.248712 -2.086862 40.248786 -2.086681 40.249332 -2.085342 40.249763 -2.084286 40.249128 -2.084324 40.248659 -2.085447 40.248126 -2.086727 40.24825 -2.086714 40.248398 -2.086756 40.248562 -2.086789 40.248657 -2.086801</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900048</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00048</cp:label>
+      <cp:nationalCadastralReference>16255A50900048</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900048" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.248939 -2.085542</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900049">
+      <cp:areaValue uom="m2">14400</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900049" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900049.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="9">40.24741 -2.08702 40.247801 -2.086812 40.247994 -2.086753 40.248126 -2.086727 40.248659 -2.085447 40.249128 -2.084324 40.248487 -2.084362 40.247991 -2.085588 40.24741 -2.08702</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900049</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00049</cp:label>
+      <cp:nationalCadastralReference>16255A50900049</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900049" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.248292 -2.085584</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900050">
+      <cp:areaValue uom="m2">16359</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900050" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900050.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="10">40.246629 -2.087276 40.246929 -2.087179 40.24741 -2.08702 40.247991 -2.085588 40.248487 -2.084362 40.248344 -2.084371 40.247887 -2.084408 40.247308 -2.08573 40.246687 -2.087143 40.246629 -2.087276</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900050</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00050</cp:label>
+      <cp:nationalCadastralReference>16255A50900050</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900050" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.247585 -2.085801</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50900051">
+      <cp:areaValue uom="m2">20382</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50900051" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50900051.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="22">40.246544 -2.085919 40.246516 -2.086076 40.246466 -2.086168 40.246383 -2.086284 40.246299 -2.08639 40.246235 -2.086495 40.246015 -2.08661 40.245912 -2.086825 40.245885 -2.087055 40.245952 -2.08723 40.24605 -2.087331 40.246246 -2.087408 40.246332 -2.087445 40.246421 -2.087409 40.246539 -2.087325 40.246629 -2.087276 40.246687 -2.087143 40.247308 -2.08573 40.247887 -2.084408 40.247121 -2.08447 40.246795 -2.08529 40.246544 -2.085919</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50900051</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00051</cp:label>
+      <cp:nationalCadastralReference>16255A50900051</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50900051" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.246846 -2.085936</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50901011">
+      <cp:areaValue uom="m2">24914</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50901011" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50901011.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="11">40.250965 -2.083113 40.250973 -2.083176 40.251377 -2.083068 40.251536 -2.082843 40.251463 -2.082309 40.251401 -2.081854 40.250971 -2.078694 40.250373 -2.078863 40.250886 -2.082546 40.250948 -2.082991 40.250965 -2.083113</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50901011</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>01011</cp:label>
+      <cp:nationalCadastralReference>16255A50901011</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50901011" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.250965 -2.080917</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50901012">
+      <cp:areaValue uom="m2">24953</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50901012" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50901012.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="19">40.251463 -2.082309 40.251536 -2.082843 40.251691 -2.082647 40.251788 -2.082558 40.251904 -2.082506 40.252008 -2.082448 40.252055 -2.082409 40.252088 -2.082375 40.252132 -2.082344 40.252084 -2.081999 40.252071 -2.081903 40.251991 -2.081325 40.251865 -2.080419 40.251857 -2.080355 40.25163 -2.078501 40.251013 -2.078682 40.250971 -2.078694 40.251401 -2.081854 40.251463 -2.082309</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50901012</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>01012</cp:label>
+      <cp:nationalCadastralReference>16255A50901012</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50901012" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.251557 -2.080574</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50909011">
+      <cp:areaValue uom="m2">97595</cp:areaValue>
+      <cp:beginLifespanVersion>2009-10-23T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50909011" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50909011.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="66">40.243194 -2.088084 40.243434 -2.088014 40.243458 -2.088007 40.243752 -2.087928 40.243903 -2.087893 40.24392 -2.087541 40.244007 -2.086814 40.244135 -2.085967 40.24422 -2.085689 40.244306 -2.085429 40.244366 -2.085243 40.244384 -2.085189 40.24455 -2.084615 40.245651 -2.084585 40.245761 -2.084581 40.247121 -2.08447 40.247887 -2.084408 40.248344 -2.084371 40.248487 -2.084362 40.249128 -2.084324 40.249763 -2.084286 40.249964 -2.084274 40.250384 -2.084224 40.250433 -2.084218 40.250683 -2.084159 40.250722 -2.084149 40.253059 -2.083511 40.253161 -2.083483 40.253187 -2.083481 40.253204 -2.083257 40.253318 -2.083013 40.25332 -2.082976 40.253323 -2.082883 40.253258 -2.08279 40.25316 -2.082692 40.253138 -2.082597 40.253047 -2.082621 40.252895 -2.082662 40.252202 -2.082847 40.251377 -2.083068 40.250973 -2.083176 40.250851 -2.083208 40.250491 -2.083304 40.250294 -2.083357 40.249888 -2.083391 40.248616 -2.083498 40.248546 -2.083504 40.248046 -2.083533 40.24727 -2.083579 40.246923 -2.083599 40.246584 -2.083619 40.24624 -2.08364 40.245867 -2.083662 40.244988 -2.083713 40.244606 -2.083736 40.244351 -2.083803 40.24415 -2.083965 40.244057 -2.084151 40.244022 -2.084221 40.243778 -2.084859 40.24377 -2.084891 40.243765 -2.084913 40.243758 -2.08494 40.243583 -2.08581 40.243346 -2.086726 40.243194 -2.088084</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50909011</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>09011</cp:label>
+      <cp:nationalCadastralReference>16255A50909011</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50909011" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.247626 -2.084356</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A50909015">
+      <cp:areaValue uom="m2">26666</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A50909015" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A50909015.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="143">40.249409 -2.089026 40.249401 -2.089 40.249341 -2.08882 40.24916 -2.088217 40.249063 -2.08784 40.248914 -2.08726 40.24907 -2.08736 40.249383 -2.087426 40.249661 -2.087422 40.249856 -2.087361 40.250017 -2.08727 40.250132 -2.087104 40.250229 -2.086952 40.25029 -2.087106 40.250532 -2.087717 40.250678 -2.088014 40.25072 -2.087998 40.250476 -2.087463 40.250286 -2.086945 40.250392 -2.086983 40.250574 -2.087004 40.250684 -2.087062 40.250882 -2.087071 40.251266 -2.086562 40.25148 -2.086316 40.251549 -2.086195 40.251669 -2.085906 40.251422 -2.085793 40.251316 -2.085984 40.251227 -2.086074 40.251101 -2.086172 40.251026 -2.086273 40.250959 -2.086442 40.250912 -2.086563 40.250837 -2.086661 40.25074 -2.0867 40.250558 -2.086723 40.250424 -2.08667 40.250237 -2.086649 40.250079 -2.086692 40.250014 -2.086734 40.249984 -2.086841 40.249895 -2.086983 40.24983 -2.087084 40.249748 -2.087116 40.249556 -2.087143 40.249163 -2.087103 40.248917 -2.087049 40.248776 -2.086951 40.248712 -2.086862 40.248657 -2.086801 40.248562 -2.086789 40.248398 -2.086756 40.24825 -2.086714 40.248126 -2.086727 40.247994 -2.086753 40.247801 -2.086812 40.24741 -2.08702 40.246929 -2.087179 40.246629 -2.087276 40.246539 -2.087325 40.246421 -2.087409 40.246332 -2.087445 40.246246 -2.087408 40.24605 -2.087331 40.245952 -2.08723 40.245885 -2.087055 40.245912 -2.086825 40.246015 -2.08661 40.246235 -2.086495 40.246299 -2.08639 40.246383 -2.086284 40.246466 -2.086168 40.246516 -2.086076 40.246544 -2.085919 40.246451 -2.085769 40.246281 -2.085622 40.246011 -2.085447 40.245883 -2.085393 40.245734 -2.085399 40.245495 -2.08546 40.24548 -2.085607 40.245411 -2.08585 40.245331 -2.086045 40.245211 -2.086179 40.245052 -2.086234 40.244899 -2.086204 40.244756 -2.08612 40.244635 -2.085975 40.244529 -2.085788 40.244456 -2.085624 40.244397 -2.085476 40.244306 -2.085429 40.24422 -2.085689 40.244392 -2.085874 40.244588 -2.086074 40.244767 -2.086218 40.244923 -2.086287 40.245059 -2.086312 40.245256 -2.086278 40.245461 -2.086204 40.245648 -2.086135 40.245792 -2.086132 40.245849 -2.086136 40.245944 -2.086145 40.246024 -2.086158 40.2461 -2.086192 40.246113 -2.086228 40.245916 -2.086295 40.245978 -2.086355 40.245989 -2.086405 40.245925 -2.086418 40.24587 -2.086527 40.245844 -2.086714 40.245837 -2.086744 40.245814 -2.086841 40.245855 -2.087174 40.245967 -2.087426 40.246136 -2.087493 40.246303 -2.087574 40.246402 -2.087583 40.246486 -2.087555 40.246596 -2.087477 40.246715 -2.087429 40.246873 -2.087397 40.246981 -2.087377 40.247136 -2.087337 40.247333 -2.087217 40.247646 -2.087065 40.247737 -2.086989 40.247911 -2.086917 40.248166 -2.08687 40.248333 -2.086927 40.248533 -2.087023 40.248836 -2.087209 40.248873 -2.087377 40.249004 -2.087852 40.249056 -2.088042 40.249237 -2.088641 40.249306 -2.08885 40.24932 -2.088948 40.249317 -2.088996 40.249409 -2.089026</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A50909015</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>09015</cp:label>
+      <cp:nationalCadastralReference>16255A50909015</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A50909015" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.249409 -2.089026</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A51000079">
+      <cp:areaValue uom="m2">10350</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A51000079" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A51000079.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="16">40.250476 -2.087463 40.25072 -2.087998 40.250863 -2.087943 40.251033 -2.087885 40.251108 -2.087869 40.251264 -2.087862 40.251515 -2.087864 40.251758 -2.087836 40.251409 -2.08693 40.251266 -2.086562 40.250882 -2.087071 40.250684 -2.087062 40.250574 -2.087004 40.250392 -2.086983 40.250286 -2.086945 40.250476 -2.087463</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A51000079</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00079</cp:label>
+      <cp:nationalCadastralReference>16255A51000079</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A51000079" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.251049 -2.087389</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.16255A51000080">
+      <cp:areaValue uom="m2">20678</cp:areaValue>
+      <cp:beginLifespanVersion>2009-04-16T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.16255A51000080" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.16255A51000080.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="20">40.251409 -2.08693 40.251758 -2.087836 40.251864 -2.087824 40.252359 -2.08779 40.252842 -2.087791 40.253438 -2.087757 40.253346 -2.087517 40.253179 -2.087379 40.253034 -2.087182 40.252974 -2.086943 40.252856 -2.086792 40.252585 -2.086553 40.252414 -2.086439 40.252373 -2.086412 40.252171 -2.086347 40.251731 -2.08628 40.251601 -2.086276 40.25148 -2.086316 40.251266 -2.086562 40.251409 -2.08693</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>16255A51000080</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00080</cp:label>
+      <cp:nationalCadastralReference>16255A51000080</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.16255A51000080" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>40.252244 -2.087111</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+</FeatureCollection>

@@ -1,3 +1,6 @@
 # Ficheros binarios: sin conversión de finales de línea
 *.tif binary
 *.gsb binary
+# Respuestas reales del Catastro: se guardan byte a byte, sin convertir finales de línea
+backend/tests/fixtures/*.xml -text
+backend/tests/fixtures/*.headers.txt -text
