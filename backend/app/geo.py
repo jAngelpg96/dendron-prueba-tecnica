@@ -309,9 +309,45 @@ def _elegir_operacion(
     return min(cubren, key=criterio, default=None)
 
 
+# Sistemas geodésicos que en Canarias se toman como ETRS89 (transformación nula):
+# WGS 84, REGCAN95 y el propio ETRS89. El ámbito EPSG de ETRS89 y de «ETRS89 to
+# WGS 84 (1)» no llega a Canarias (latitud mínima 33,26), así que el criterio de
+# cobertura no encuentra ninguna operación. Tomarlos como iguales es la práctica
+# habitual y es lo que hace el Catastro, que sirve Canarias en EPSG:4258. La
+# diferencia entre ellos es del orden de 1 m. ED50 no entra: se sigue rechazando.
+GEODESICOS_EQUIVALENTES_CANARIAS = {4326: "WGS 84", 4081: "REGCAN95", 4258: "ETRS89"}
+PRECISION_EQUIVALENCIA_CANARIAS_M = 1.0
+
+
+def _en_canarias(aoi: AreaOfInterest) -> bool:
+    o, s, e, n = ZONAS_ESPANA["Canarias"]
+    lon = (aoi.west_lon_degree + aoi.east_lon_degree) / 2
+    lat = (aoi.south_lat_degree + aoi.north_lat_degree) / 2
+    return o <= lon <= e and s <= lat <= n
+
+
+def _geodesico_equivalente_en_canarias(crs: CRS, aoi: AreaOfInterest) -> int | None:
+    """Código EPSG del sistema geográfico de base si se toma como ETRS89 aquí; si no, None."""
+    if not _en_canarias(aoi):
+        return None
+    codigo = crs.geodetic_crs.to_epsg() if crs.geodetic_crs is not None else None
+    return codigo if codigo in GEODESICOS_EQUIVALENTES_CANARIAS else None
+
+
+@lru_cache(maxsize=32)
+def _conversion_a_geograficas(crs_wkt: str) -> Transformer:
+    """Del CRS a sus propias geográficas (lon, lat), sin cambiar de datum: es exacta."""
+    crs = CRS.from_wkt(crs_wkt)
+    return Transformer.from_crs(crs, crs.geodetic_crs, always_xy=True)
+
+
 def a_etrs89(geometria: BaseGeometry, crs: CRS) -> GeometriaEtrs89:
     """Pasa la geometría a ETRS89 geográficas (lon, lat) y dice qué operación ha usado."""
-    transformador = transformador_a_etrs89(crs, area_de_interes(geometria, crs))
+    aoi = area_de_interes(geometria, crs)
+    codigo = _geodesico_equivalente_en_canarias(crs, aoi)
+    if codigo is not None:
+        return _a_etrs89_equivalente_canarias(geometria, crs, codigo)
+    transformador = transformador_a_etrs89(crs, aoi)
     resultado = shapely.transform(
         geometria, lambda x, y: transformador.transform(x, y), interleaved=False
     )
@@ -333,6 +369,41 @@ def a_etrs89(geometria: BaseGeometry, crs: CRS) -> GeometriaEtrs89:
         geometria=resultado,
         operacion=transformador.description,
         precision_m=precision if precision >= 0 else None,
+    )
+
+
+def _a_etrs89_equivalente_canarias(
+    geometria: BaseGeometry, crs: CRS, codigo: int
+) -> GeometriaEtrs89:
+    """Canarias: WGS 84, REGCAN95 o ETRS89 se toman como ETRS89 (transformación nula).
+
+    Si el CRS es proyectado (p. ej. UTM 28), primero se pasa a sus geográficas con
+    la inversa de la proyección, que es exacta; luego las coordenadas se toman tal
+    cual como ETRS89.
+    """
+    conversion = _conversion_a_geograficas(crs.to_wkt())
+    resultado = shapely.transform(
+        geometria, lambda x, y: conversion.transform(x, y), interleaved=False
+    )
+    if not np.isfinite(shapely.get_coordinates(resultado)).all():
+        raise FincaInvalida(_mensaje_coordenadas_sin_sentido(crs))
+    validar_geometria(resultado)
+    pasos = f"{conversion.description}; después, " if crs.is_projected else ""
+    if codigo == 4258:
+        # Ya es ETRS89: no hay equivalencia que suponer, la conversión es exacta.
+        return GeometriaEtrs89(
+            geometria=resultado,
+            operacion=f"{pasos}sin cambio de sistema geodésico (ya está en ETRS89)",
+            precision_m=0.0,
+        )
+    nombre = GEODESICOS_EQUIVALENTES_CANARIAS[codigo]
+    return GeometriaEtrs89(
+        geometria=resultado,
+        operacion=(
+            f"{pasos}transformación nula: {nombre} (EPSG:{codigo}) se toma como ETRS89 "
+            f"en Canarias (equivalencia habitual, precisión ~{PRECISION_EQUIVALENCIA_CANARIAS_M:g} m)"
+        ),
+        precision_m=PRECISION_EQUIVALENCIA_CANARIAS_M,
     )
 
 

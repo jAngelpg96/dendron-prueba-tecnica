@@ -286,3 +286,54 @@ def test_cors_origins_configurable(monkeypatch):
         "access-control-allow-origin"
     ] == "https://fincas.example"
     assert "access-control-allow-origin" not in _preflight(cliente, "http://localhost:5173").headers
+
+
+# --- Canarias: WGS 84 y REGCAN95 se toman como ETRS89 -------------------------
+
+
+def _wkt_tenerife(crs: str) -> str:
+    """La parcela 38043A01700438 de P-03 (ETRS89, lon/lat) escrita en `crs`.
+
+    En EPSG:4326 son las mismas coordenadas (tomando WGS 84 = ETRS89); en
+    EPSG:32628 se proyecta con la UTM 28 de WGS 84, que es exacta.
+    """
+    from pyproj import Transformer
+    import shapely
+
+    from app.catastro import leer_xml, parsear_parcelas
+
+    xml = (FIXTURES / "parcela_38043A01700438.xml").read_bytes()
+    (parcela,) = parsear_parcelas(leer_xml(xml))
+    if crs == "EPSG:4326":
+        return parcela.geometria.wkt
+    utm = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    return shapely.transform(
+        parcela.geometria, lambda x, y: utm.transform(x, y), interleaved=False
+    ).wkt
+
+
+@pytest.mark.parametrize("crs", ["EPSG:4326", "EPSG:32628"])
+def test_finca_en_tenerife_en_wgs84_se_acepta_y_da_su_parcela(cliente, respx_mock, crs):
+    _catastro(respx_mock, "parcela_38043A01700438.xml")
+    respuesta = cliente.post(
+        "/fincas", json={"nombre": "Tenerife", "geometria": _wkt_tenerife(crs), "crs": crs}
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    finca = respuesta.json()
+    assert finca["capas"][0]["estado"] == "ok"
+    assert finca["huso"] == 28
+    assert "transformación nula: WGS 84 (EPSG:4326) se toma como ETRS89" in finca["transformacion"]
+    (parcela,) = finca["parcelas"]
+    assert parcela["refcat"] == "38043A01700438"
+    assert parcela["pct_finca"] == pytest.approx(100, abs=0.01)
+    assert parcela["pct_parcela"] == pytest.approx(100, abs=0.01)
+
+
+def test_finca_en_canarias_en_ed50_se_rechaza(cliente, respx_mock):
+    ruta = _catastro(respx_mock, "parcela_38043A01700438.xml")
+    wkt = "POLYGON ((370000 3140000, 370100 3140000, 370100 3140100, 370000 3140100, 370000 3140000))"
+    respuesta = cliente.post("/fincas", json={"nombre": "X", "geometria": wkt, "crs": "EPSG:23028"})
+    assert respuesta.status_code == 422
+    _comprobar_detail_legible(respuesta)
+    assert "No hay una transformación precisa" in respuesta.json()["detail"]
+    assert not ruta.called

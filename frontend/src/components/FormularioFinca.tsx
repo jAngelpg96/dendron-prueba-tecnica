@@ -1,13 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { crearFinca, ErrorApi, MENSAJE_ERROR_GENERICO, type Finca } from "../api";
 
-const OPCIONES_CRS = [
-  { valor: "EPSG:23030", texto: "EPSG:23030 · ED50 / UTM 30 (planos y escrituras antiguos)" },
+// Sistemas habituales en España, con un nombre que entienda quien no es técnico.
+export const OPCIONES_CRS = [
   { valor: "EPSG:25830", texto: "EPSG:25830 · ETRS89 / UTM 30 (centro peninsular)" },
   { valor: "EPSG:25829", texto: "EPSG:25829 · ETRS89 / UTM 29 (oeste: Galicia…)" },
   { valor: "EPSG:25831", texto: "EPSG:25831 · ETRS89 / UTM 31 (este: Cataluña, Baleares)" },
   { valor: "EPSG:25828", texto: "EPSG:25828 · ETRS89 / UTM 28 (Canarias)" },
   { valor: "EPSG:4258", texto: "EPSG:4258 · ETRS89 en grados (longitud, latitud)" },
+  { valor: "EPSG:4326", texto: "EPSG:4326 · WGS84 en grados (GPS, Google Maps, móvil)" },
+  { valor: "EPSG:4081", texto: "EPSG:4081 · REGCAN95 en grados (Canarias)" },
+  { valor: "EPSG:23030", texto: "EPSG:23030 · ED50 / UTM 30 (planos antiguos del centro)" },
+  { valor: "EPSG:23029", texto: "EPSG:23029 · ED50 / UTM 29 (planos antiguos del oeste: Galicia…)" },
+  { valor: "EPSG:23031", texto: "EPSG:23031 · ED50 / UTM 31 (planos antiguos del este: Cataluña, Baleares)" },
   { valor: "otro", texto: "Otro (escribir el código)" },
   { valor: "ninguno", texto: "No lo sé / sin indicar" },
 ];
