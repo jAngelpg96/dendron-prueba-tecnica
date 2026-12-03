@@ -307,3 +307,17 @@ def test_t41_finca_de_lugo_escrita_en_huso_30(crs, operacion_esperada):
     assert operacion_esperada in resultado.operacion
     lon, lat = _primer_vertice(resultado.geometria)
     assert lon == pytest.approx(-7.55, abs=0.01) and lat == pytest.approx(43.0, abs=0.01)
+
+
+def test_t42_ed50_en_melilla_se_rechaza_por_falta_de_cobertura_de_la_rejilla():
+    # El ámbito EPSG de la (12) incluye Melilla, pero la rejilla del IGN no tiene
+    # datos allí (devuelve inf). No es que falte la rejilla: es falta de cobertura.
+    x, y = Transformer.from_crs("EPSG:4230", "EPSG:23030", always_xy=True).transform(-2.94, 35.29)
+    wkt = f"POLYGON (({x} {y}, {x + 100} {y}, {x + 100} {y + 100}, {x} {y + 100}, {x} {y}))"
+    entrada = validar_entrada(wkt, "EPSG:23030")
+    with pytest.raises(FincaInvalida) as error:
+        a_etrs89(entrada.geometria, entrada.crs)
+    mensaje = str(error.value)
+    assert "fuera de la zona que cubre la transformación oficial ED50→ETRS89" in mensaje
+    assert "rejilla" not in mensaje.lower()
+    assert "no tienen sentido" not in mensaje

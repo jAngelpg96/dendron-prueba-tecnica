@@ -308,6 +308,15 @@ def a_etrs89(geometria: BaseGeometry, crs: CRS) -> GeometriaEtrs89:
         geometria, lambda x, y: transformador.transform(x, y), interleaved=False
     )
     if not np.isfinite(shapely.get_coordinates(resultado)).all():
+        if REJILLA_IGN in transformador.definition:
+            # La rejilla está (si no, se habría lanzado RejillaNoDisponible), pero
+            # no tiene datos en este punto aunque el ámbito EPSG diga que sí
+            # (p. ej. Melilla). Es un problema de cobertura, no de la finca.
+            raise FincaInvalida(
+                "La finca está fuera de la zona que cubre la transformación oficial "
+                "ED50→ETRS89 del IGN, así que no se puede pasar a ETRS89 con precisión. "
+                "Envíe las coordenadas en ETRS89 (por ejemplo, EPSG:25830)."
+            )
         raise FincaInvalida(_mensaje_coordenadas_sin_sentido(crs))
     # Se vuelve a validar tras transformar (Q-03): no debería cambiar, pero se comprueba.
     validar_geometria(resultado)

@@ -105,6 +105,14 @@ Entorno: pyproj 3.8.0, PROJ 9.8.1, shapely 2.2.0, sin rejillas extra y sin red (
   - Si no hay ninguna operación que no sea «Ballpark» → `FincaInvalida` (p. ej. ED50 en Canarias, H-08).
   - Además se comprueba que las coordenadas resultantes son finitas (H-07) y se vuelve a validar la geometría tras transformar (Q-03).
 - Se guarda la descripción de la operación usada para la Parte A y la API.
+- **Fallos de la rejilla y mensajes** (corregido tras la revisión del commit 3):
+  - El fichero no está → `RejillaNoDisponible` («no se encuentra la rejilla oficial del IGN»): es un fallo de instalación.
+  - El fichero está, pero la (12) devuelve `inf` → `FincaInvalida` «la finca está fuera de la zona que cubre la transformación oficial ED50→ETRS89…».
+  - Cualquier otra operación que devuelva `inf` → `FincaInvalida` «las coordenadas no tienen sentido en el sistema…».
+- **Limitación: ED50 en Melilla y en Canarias se rechaza.**
+  - En Melilla, el ámbito EPSG de la (12) dice cubrirla, pero `es_ign_SPED2ETV2.tif` no tiene datos allí (devuelve `inf`, T-42). No se cambia el criterio de cobertura para usar otra operación menos precisa.
+  - En Canarias no hay ninguna transformación ED50→ETRS89 que no sea Ballpark (H-08, T-17).
+  - En los dos casos se pide al usuario que envíe la finca en ETRS89.
 - **Limitación:** en Cataluña existe una rejilla del ICGC más precisa (0,05 m) que no se incluye; allí se usa la del IGN (0,2 m).
 
 ### 3.3 Cómo se comprueba que es la buena y no la de por defecto
@@ -161,6 +169,7 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | T-39 | Pinarejos, con un espía sobre `TransformerGroup` | Falla si la operación se elige sin área de interés o con una que no cubre la finca; `transformador_a_etrs89(crs, None)` → `ValueError`. Comprobado que falla al quitar `area_of_interest` | R-06 |
 | T-40 | Lista de operaciones sin área de interés (la (10) primero) y la misma invertida | Se elige la (12) en los dos órdenes; en Canarias no se elige ninguna | R-06 |
 | T-41 | Cuadrado en Lugo escrito en `EPSG:23030` y en `EPSG:25830` (fuera de su huso) | (12) y «Inverse of UTM zone 30N» respectivamente; vértice ≈ (−7,55, 43,0) | R-06, R-15 |
+| T-42 | Cuadrado de 100 m en Melilla (lon −2,94, lat 35,29) en `EPSG:23030` | `FincaInvalida` «la finca está fuera de la zona que cubre la transformación oficial ED50→ETRS89…»; ni «falta la rejilla» ni «no tienen sentido» | R-06 |
 
 ### Matriz requisito → test
 
@@ -171,7 +180,7 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | R-03 | T-08 |
 | R-04 | T-02, T-04, T-12, T-38 |
 | R-05 | T-13, T-27 |
-| R-06 | T-14, T-15, T-16, T-17, T-35, T-39, T-40, T-41 |
+| R-06 | T-14, T-15, T-16, T-17, T-35, T-39, T-40, T-41, T-42 |
 | R-07 | T-18, T-19, T-21 |
 | R-08 | T-18 |
 | R-09 | T-11, T-26 |
