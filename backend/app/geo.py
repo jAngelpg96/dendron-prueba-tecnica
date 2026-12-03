@@ -386,6 +386,11 @@ ZONAS_ESPANA = {
     "Canarias": (-18.20, 27.60, -13.35, 29.50),
 }
 HUSO_MIN, HUSO_MAX = 28, 31
+
+# Paso de densificación (en metros, en UTM) antes de cada medida geodésica de
+# la finca, sus intersecciones y las parcelas (D-11). Con lados de 10 m, la
+# separación entre la recta UTM y la geodésica es despreciable (ver H-15).
+PASO_DENSIFICACION_M = 10.0
 GEOD_GRS80 = Geod(ellps="GRS80")
 
 
@@ -397,7 +402,7 @@ class FincaPreparada:
     operacion: str
     precision_m: float | None
     huso: int
-    area_geodesica_m2: float
+    area_geodesica_m2: float  # lados rectos en UTM, densificados (D-11)
     area_utm_m2: float
 
     @property
@@ -482,6 +487,18 @@ def _area_anillo(anillo) -> float:
     return abs(area)
 
 
+def area_geodesica_lados_utm_m2(geometria_utm: BaseGeometry, huso: int) -> float:
+    """Área geodésica de un polígono cuyos lados son rectas en UTM del huso (D-11).
+
+    Se densifica en UTM cada PASO_DENSIFICACION_M metros, se pasa a lon/lat y
+    se mide anillo a anillo sobre GRS80. Así, un punto de corte calculado en
+    UTM cae sobre el mismo lado que mide la geodésica, y la suma de las
+    intersecciones cuadra con la superficie de la finca.
+    """
+    densificada = shapely.segmentize(geometria_utm, PASO_DENSIFICACION_M)
+    return area_geodesica_m2(desde_utm(densificada, huso))
+
+
 def preparar_finca(wkt: str | None, crs: str | None) -> FincaPreparada:
     """Valida la finca, la pasa a ETRS89 y calcula huso y superficies (F-12)."""
     entrada = validar_entrada(wkt, crs)
@@ -492,6 +509,129 @@ def preparar_finca(wkt: str | None, crs: str | None) -> FincaPreparada:
         operacion=etrs89.operacion,
         precision_m=etrs89.precision_m,
         huso=huso,
-        area_geodesica_m2=area_geodesica_m2(etrs89.geometria),
+        area_geodesica_m2=area_geodesica_lados_utm_m2(a_utm(etrs89.geometria, huso), huso),
         area_utm_m2=area_utm_m2(etrs89.geometria, huso),
     )
+
+
+# --- Orden de ejes del Catastro y cruce finca-parcelas (commit 5) -------------
+
+# Por debajo de este umbral, una intersección es ruido numérico y no una parte
+# real de la parcela dentro de la finca (D-08).
+UMBRAL_INTERSECCION_M2 = 0.01
+
+
+class ParcelaInvalida(ValueError):
+    """Una parcela recibida no es una geometría válida. No se repara."""
+
+
+@dataclass(frozen=True)
+class Cruce:
+    """Parte de una parcela que queda dentro de la finca."""
+
+    refcat: str
+    geometria: BaseGeometry  # intersección, en EPSG:4258 (lon, lat)
+    m2_dentro: float
+    area_parcela_m2: float
+    area_finca_m2: float
+
+    @property
+    def ha_dentro(self) -> float:
+        return self.m2_dentro / 10_000
+
+    @property
+    def pct_finca(self) -> float:
+        """Superficie común / superficie de la finca, en %. Suma ~100 entre parcelas."""
+        return 100 * self.m2_dentro / self.area_finca_m2
+
+    @property
+    def pct_parcela(self) -> float:
+        """Superficie común / superficie de la parcela entera, en %. No suma 100."""
+        return 100 * self.m2_dentro / self.area_parcela_m2
+
+
+@dataclass(frozen=True)
+class ResultadoCruce:
+    cruces: list[Cruce]
+    superficie_finca_m2: float
+
+    @property
+    def suma_dentro_m2(self) -> float:
+        return sum(c.m2_dentro for c in self.cruces)
+
+    @property
+    def sin_cubrir_m2(self) -> float:
+        """Finca − suma de intersecciones. > 0: huecos sin parcela; < 0: parcelas solapadas."""
+        return self.superficie_finca_m2 - self.suma_dentro_m2
+
+
+def invertir_ejes(geometria: BaseGeometry) -> BaseGeometry:
+    """Cambia (lat, lon) por (lon, lat). El Catastro da gml:posList con la latitud primero."""
+    return shapely.transform(geometria, lambda x, y: (y, x), interleaved=False)
+
+
+def bbox_catastro(geometria: BaseGeometry) -> tuple[float, float, float, float]:
+    """Rectángulo para el WFS del Catastro con EPSG::4258: (lat_min, lon_min, lat_max, lon_max).
+
+    La geometría está en (lon, lat), así que hay que darle la vuelta al orden.
+    """
+    lon_min, lat_min, lon_max, lat_max = geometria.bounds
+    return (lat_min, lon_min, lat_max, lon_max)
+
+
+def desde_utm(geometria: BaseGeometry, huso: int) -> BaseGeometry:
+    """Inversa de a_utm: de ETRS89 / UTM del huso a ETRS89 (lon, lat)."""
+    transformador = _transformador_utm(huso)
+    return shapely.transform(
+        geometria,
+        lambda x, y: transformador.transform(x, y, direction="INVERSE"),
+        interleaved=False,
+    )
+
+
+def cruzar_parcelas(
+    finca: BaseGeometry, parcelas: list[tuple[str, BaseGeometry]]
+) -> ResultadoCruce:
+    """Recorta cada parcela con el polígono exacto de la finca (F-13).
+
+    - finca y parcelas en EPSG:4258 (lon, lat).
+    - El recorte se hace en metros, en UTM del huso **de la finca**.
+    - El área de la finca, de cada intersección y de cada parcela entera se
+      calcula igual (A-1, D-11): geodésica, anillo a anillo, densificando
+      antes los lados en UTM cada PASO_DENSIFICACION_M metros.
+    - Se descartan las intersecciones que no son polígonos (solo tocan un borde
+      o un punto) y las menores que UMBRAL_INTERSECCION_M2.
+    """
+    huso = huso_utm(finca)
+    finca_utm = a_utm(finca, huso)
+    superficie_finca = area_geodesica_lados_utm_m2(finca_utm, huso)
+    cruces: list[Cruce] = []
+    for refcat, parcela in parcelas:
+        if not parcela.is_valid:
+            raise ParcelaInvalida(f"La parcela {refcat} no es válida: {explain_validity(parcela)}")
+        parcela_utm = a_utm(parcela, huso)
+        interseccion_utm = _solo_poligonos(finca_utm.intersection(parcela_utm))
+        if interseccion_utm is None:
+            continue
+        interseccion = desde_utm(interseccion_utm, huso)
+        m2_dentro = area_geodesica_lados_utm_m2(interseccion_utm, huso)
+        if m2_dentro < UMBRAL_INTERSECCION_M2:
+            continue
+        cruces.append(
+            Cruce(
+                refcat=refcat,
+                geometria=interseccion,
+                m2_dentro=m2_dentro,
+                area_parcela_m2=area_geodesica_lados_utm_m2(parcela_utm, huso),
+                area_finca_m2=superficie_finca,
+            )
+        )
+    return ResultadoCruce(cruces=cruces, superficie_finca_m2=superficie_finca)
+
+
+def _solo_poligonos(geometria: BaseGeometry) -> BaseGeometry | None:
+    """Se queda con las partes poligonales de una intersección (descarta líneas y puntos)."""
+    partes = [p for p in shapely.get_parts(geometria) if p.geom_type == "Polygon" and not p.is_empty]
+    if not partes:
+        return None
+    return partes[0] if len(partes) == 1 else shapely.MultiPolygon(partes)

@@ -64,7 +64,7 @@ Convención interna: las geometrías normalizadas van en **ETRS89 geográficas (
 | F-10 | `area_utm_m2(geom, huso) -> float` | Proyecta a `EPSG:258{huso}` y devuelve `area`. | R-09, R-10 |
 | F-11 | `area_geodesica_m2(geom) -> float` | Área sobre GRS80 **anillo a anillo**: |exterior| − Σ|huecos| con `Geod.polygon_area_perimeter`. ~~`abs(geometry_area_perimeter(geom))`~~: descartado al implementar, porque depende de la orientación de los anillos y suma los huecos orientados como el exterior (H-13). | R-09, R-10 |
 | F-12 | `preparar_finca(wkt, crs) -> FincaPreparada` | `validar_entrada` (reúne todos los motivos) → `a_etrs89` → `huso_utm` → superficies geodésica (principal, `superficie_ha`) y UTM (comprobación, `diferencia_utm_geodesica`). La comprobación «fuera de España» se hace también en `area_de_interes`, antes de elegir la operación, para no dar un mensaje de transformación engañoso (T-21). | R-01…R-11 |
-| F-13 | `cruzar_parcelas(finca, parcelas) -> list[Cruce]` | Proyecta finca y parcelas a UTM del huso **de la finca** y recorta cada parcela allí. Se queda con la parte poligonal y descarta lo vacío o por debajo del umbral (D-08). Cada intersección se devuelve a `EPSG:4258` y su área se calcula con F-11 (geodésica), igual que la de la finca y la de la parcela entera. Así `ha_dentro`, `pct_finca`, `pct_parcela` y `superficie_ha` salen todos del mismo método (A-1). | R-12, R-13, R-14 |
+| F-13 | `cruzar_parcelas(finca, parcelas) -> ResultadoCruce` | Proyecta finca y parcelas a UTM del huso **de la finca** y recorta allí. Se queda con la parte poligonal y descarta lo menor que `UMBRAL_INTERSECCION_M2` = 0,01 m² (D-08). Cada intersección vuelve a `EPSG:4258` (`desde_utm`) y su área se calcula con F-11 (geodésica, anillo a anillo), igual que la finca y la parcela entera (A-1). Una parcela no válida → `ParcelaInvalida`, sin repararla. `ResultadoCruce.sin_cubrir_m2` = finca − suma de intersecciones (> 0 huecos, < 0 solapes). **Ver D-11: el recorte en UTM y el área geodésica no son del todo coherentes (H-14).** | R-12, R-13, R-14 |
 
 ---
 
@@ -89,6 +89,8 @@ Entorno: pyproj 3.8.0, PROJ 9.8.1, shapely 2.2.0, sin rejillas extra y sin red (
 | H-11 | Con la rejilla en `backend/app/proj_data`, primer vértice de Pinarejos con `a_etrs89` (commit 3) | Operación «Inverse of UTM zone 30N + ED50 to ETRS89 (12)», precisión 0,2 m. EPSG:4258 = (−2,086792769, 40,247762854); EPSG:25830 = (577669,183, 4455656,989); desplazamiento 235,420 m; diferencia frente a la Helmert (7) = 0,183 m. `only_best=True` sigue devolviendo una operación múltiple sin descripción. |
 | H-12 | `TransformerGroup` ED50/UTM 31 en Barcelona con la rejilla IGN | `best_available=False` (falta `es_cat_icgc_100800401.tif`); la primera disponible es la (12) |
 | H-13 | `Geod(ellps="GRS80").geometry_area_perimeter` sobre un cuadrado de 0,01° en (−2, 40) con un hueco de 0,004° | Hueco en sentido contrario: 796 403 m² (correcto). Hueco en el mismo sentido que el exterior: 1 099 795 m² (lo suma). Exterior − hueco por separado: 796 403 m² |
+| H-14 | Pinarejos (`preparar_finca`) cortada por parcelas sintéticas en UTM; diferencia suma de intersecciones − superficie, con área geodésica | Rejilla de 200 m: +0,0077 m² (7,7e-7 ha). Solo con cortes en los lados N-S: +0,0077 m²; solo en los lados E-O: −1e-6 m². Finca de 4,5 × 4 km con rejilla de 2 km: **−0,44 m² (4,4e-5 ha)**. Densificando los lados en UTM cada 10 m antes de medir: +7e-6 m² en Pinarejos, y la superficie de Pinarejos pasa de 136 089,1435 a 136 089,1512 m². Causa: el punto de corte cae sobre la recta UTM y no sobre la geodésica entre vértices. |
+| H-15 | Paso de densificación (`segmentize` en UTM) y su efecto. Finca grande = 4,5 × 4 km en UTM 30 cerca de Pinarejos, rejilla de parcelas de 2 km | Paso 100 m: Pinarejos 136 089,15106 m²; grande 18 011 574,42599 m²; 171 vértices; 2 ms. Paso 50 m: 136 089,15116; 18 011 574,42571; 341 vértices; 3 ms. **Paso 10 m: 136 089,15118; 18 011 574,42563; 1 701 vértices; 10 ms (mediana de 10 ejecuciones: 9,5 ms).** Paso 1 m: 136 089,15118; 18 011 574,42559; 17 001 vértices; 82 ms. Con 10 m, suma − superficie de la finca grande = −1,8e-5 m² (9,8e-13 relativo). Sin densificar: −0,44 m². |
 
 > Nota: H-04 (235,49 m) se midió **sin** rejilla, es decir, con la Helmert (7). Con la rejilla (H-11) el desplazamiento es 235,42 m.
 
@@ -159,10 +161,10 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | T-27 | Pinarejos | Área ETRS89 cerca de 136 000 m² (= 450×200 + 230×200, aritmética sobre las coordenadas ED50 de E:82; no es la respuesta de la Parte A) | R-05, R-10 |
 | T-28 | Finca en L + parcela que está en el bbox pero no toca la L | Parcela descartada | R-12 |
 | T-29 | Parcela que solo comparte un borde con la finca | Descartada (área 0) | R-12 |
-| T-30 | Finca cubierta por 3 parcelas sintéticas (una entera dentro, dos a medias) | `sum(pct_finca) ≈ 100` y `sum(ha_dentro) ≈ superficie` | R-13, R-14 |
+| T-30 | Finca en L cubierta por 3 parcelas sintéticas: A entera dentro, B (con A como hueco) y C, que se salen | Sin redondear: suma − superficie < 1e-6 relativo **y** < 1e-6 ha absoluto; `abs(sum(pct_finca) − 100) < 1e-4` | R-13, R-14 |
 | T-31 | Igual que T-30 | `pct_parcela` = común / parcela entera; la que está entera dentro da 100 | R-13 |
-| T-32 | Parcelas con un hueco entre ellas | `sum(pct_finca) < 100`, y el hueco se detecta y se informa | R-14 |
-| T-34 | Parcelas sintéticas que cubren **toda** la finca (Pinarejos) sin huecos ni solapes | Sin redondear: `abs(sum(ha_dentro) - superficie_ha) < 1e-6` y `abs(sum(pct_finca) - 100) < 1e-6` (A-1) | R-13, R-14 |
+| T-32 | Solo B y C (falta A) | `sum(pct_finca) < 100` y `sin_cubrir_m2` = área de A | R-14 |
+| T-34 | Pinarejos cubierta por una rejilla de parcelas sintéticas de 200 m (que empieza 200 m antes y se comprueba que la cubre) | Sin redondear: suma − superficie < 1e-6 relativo **y** < 1e-6 ha absoluto (A-1, D-11) | R-13, R-14 |
 | T-35 | Fichero de rejilla en el repo | `backend/app/proj_data/es_ign_SPED2ETV2.tif` existe y su SHA-256 es `61896f5d…835961` (§11). Falla si falta o si es otro fichero (A-3) | R-06 |
 | T-36 | Pinarejos declarado en `EPSG:25830` | No pasa por la rejilla: operación «Inverse of UTM zone 30N»; ida y vuelta < 1e-6 m (pedido en la revisión del commit 3) | R-15 |
 | T-37 | Cuadrado en Cuenca en `EPSG:4326` | No pasa por la rejilla: operación «ETRS89 to WGS 84 (1)», nula; coordenadas iguales (pedido en la revisión del commit 3) | R-15 |
@@ -171,6 +173,7 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | T-40 | Lista de operaciones sin área de interés (la (10) primero) y la misma invertida | Se elige la (12) en los dos órdenes; en Canarias no se elige ninguna | R-06 |
 | T-41 | Cuadrado en Lugo escrito en `EPSG:23030` y en `EPSG:25830` (fuera de su huso) | (12) y «Inverse of UTM zone 30N» respectivamente; vértice ≈ (−7,55, 43,0) | R-06, R-15 |
 | T-42 | Cuadrado de 100 m en Melilla (lon −2,94, lat 35,29) en `EPSG:23030` | `FincaInvalida` «la finca está fuera de la zona que cubre la transformación oficial ED50→ETRS89…»; ni «falta la rejilla» ni «no tienen sentido» | R-06 |
+| T-43 | Finca de 4,5 × 4 km cubierta por una rejilla de parcelas de 2 km | Igual que T-34 y menos de 5 s. **Es la guarda de D-11:** falla sin densificar (comprobado), mientras que T-30 y T-34 no, porque en fincas pequeñas el desvío no llega a 0,01 m² | R-14 |
 
 ### Matriz requisito → test
 
@@ -189,7 +192,7 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | R-11 | T-22, T-23 |
 | R-12 | T-28, T-29 |
 | R-13 | T-30, T-31, T-34 |
-| R-14 | T-30, T-32, T-34 |
+| R-14 | T-30, T-32, T-34, T-43 |
 | R-15 | T-10, T-36, T-37, T-41 |
 | R-16 | T-18, T-19, T-21; todos sin red |
 
@@ -211,6 +214,7 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | D-08 | Umbral de intersección despreciable | Absoluto (p. ej. 0,01 m²) o relativo al área de la finca | **0,01 m²** (solo ruido numérico). Las tiras reales se conservan y se explican. |
 | D-09 | Redondeo de salida | — | Precisión completa al calcular; al salir, 4 decimales en ha y 2 en %. |
 | D-10 | Dependencias | `requirements.txt` con versiones fijadas, o `pyproject.toml` con uv | `requirements.txt` (lo más simple de reproducir). |
+| D-11 | **CERRADA (2026-12-03): opción (a).** Coherencia entre el recorte en UTM y el área geodésica (H-14) | (a) Densificar en UTM antes de medir. (b) Relajar el criterio. (c) Recortar en grados. | **Decisión de José Ángel: (a)**, con `shapely.segmentize` y paso de **10 m** (`PASO_DENSIFICACION_M`) antes de **cada** medida geodésica: la finca, cada intersección y cada parcela entera (para que `pct_parcela` use la misma medida). **Por qué:** el punto de corte se calcula en UTM y cae sobre la recta UTM; si los lados se miden como geodésicas entre vértices, la suma de las piezas no cuadra con la finca y el desvío crece con el tamaño (−0,44 m² en 4,5 × 4 km). Densificando, todos los lados son rectas UTM medidas igual, y el método sigue siendo recorte en UTM + área geodésica. **Por qué 10 m (H-15):** la superficie ya ha convergido: frente a 1 m, cambia 2,7e-6 m² en Pinarejos y 4,3e-5 m² en la finca grande (2,4e-12 relativo), mientras que con 100 m Pinarejos aún se separa 1,2e-4 m². Con 1 m el cruce de la finca grande tarda 8 veces más (82 ms frente a 10 ms) sin ganar nada medible. **Efecto:** la superficie de Pinarejos pasa de 136 089,1435 a 136 089,1512 m² (+0,0076 m², 5,6e-8 relativo). **Comprobación:** T-30, T-34 y T-43 comprueban la suma de forma relativa (< 1e-6) y absoluta (< 1e-6 ha, A-1). |
 
 ## 6. Dudas de dominio (confirmar antes de implementar)
 
@@ -279,6 +283,9 @@ EOF
 4. Al probar el criterio de cobertura vi que habría rechazado una finca de Lugo escrita en `EPSG:25830`, porque el ámbito de una conversión UTM es solo el de su huso. Se distingue entre operaciones con y sin cambio de datum.
 5. **(Commit 4, detectado por mí antes de implementarlo)** F-11 del plan (`abs(geometry_area_perimeter)`) era incorrecta: con un hueco orientado igual que el exterior, pyproj lo **suma** (1 099 795 m² en vez de 796 403 m² en la prueba, H-13). Lo vi al probar `Geod` con huecos antes de escribir la función. Ahora se mide anillo a anillo y T-11 cubre las dos orientaciones.
 6. **(Commit 4, detectado por T-21)** Con lat y lon intercambiadas en `EPSG:4258`, la finca se rechazaba con «No hay una transformación precisa desde ETRS89 a ETRS89», un mensaje engañoso: la zona caía en el océano Índico y PROJ no devolvía ninguna operación. Ahora se comprueba «fuera de España» en `area_de_interes`, antes de elegir la operación.
+7. **(Commit 5, error mío en el test)** La primera versión de T-34 falló (diferencia de 5,26 m²) porque la rejilla de parcelas empezaba en Y0 y el vértice sur de Pinarejos en ETRS89 queda 1,2 cm por debajo: había una franja sin cubrir. El cruce la detectaba bien. Corregido: la rejilla empieza 200 m antes y el test comprueba primero que las parcelas cubren toda la finca.
+8. **(Commit 5, detectado al revisar el margen de T-34)** T-34 pasaba con poco margen (7,7e-7 frente a 1e-6). Al buscar la causa: no es el umbral (no se descarta nada), sino la incoherencia entre recortar en UTM y medir con geodésicas (H-14), que en fincas grandes incumple A-1. Pendiente de D-11.
+9. **(Commit 5, D-11)** Dije que el desvío de 0,44 m² en la finca grande «incumple tu 1e-6» sin aclarar que me refería al criterio absoluto (1e-6 ha). Con el criterio relativo que se fijó después (1e-6), ese desvío (2,4e-8) pasa, y la primera versión de T-43 **pasaba también sin densificar**. Lo detecté al comprobar que el test fallaba sin el cambio. Corregido: se comprueban los dos criterios y T-43 falla sin densificar.
 
 ## 10. Commits previstos tras la aprobación
 
