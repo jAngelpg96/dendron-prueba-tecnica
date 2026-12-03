@@ -1,7 +1,9 @@
 """Cliente del WFS de parcelas del Catastro (ver docs/PLAN_FASE2.md).
 
-Hasta ahora: construcción de las peticiones y lectura del GML de parcelas. Los
-estados ok / vacio / fallida y la consulta por red llegan en el commit 6.
+Construye las peticiones, lee el GML de parcelas y traduce cada respuesta a
+un estado de la capa: ok / vacio / fallida (tabla del enunciado, E:61-65).
+Las consultas por red nunca lanzan excepciones por fallos del servicio:
+devuelven el estado con su motivo (R2-09).
 
 - La URL base sale de la variable de entorno CATASTRO_WFS_URL, leída en cada
   llamada (F2-01, D2-01), para que los tests y los revisores puedan cambiarla.
@@ -21,11 +23,14 @@ import re
 from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+import httpx
 import shapely
 from lxml import etree
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.validation import explain_validity
+
+from app.geo import bbox_catastro
 
 URL_CATASTRO_POR_DEFECTO = "http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx"
 """Endpoint del enunciado (E:48). Se usa si CATASTRO_WFS_URL no está o está vacía."""
@@ -123,7 +128,12 @@ def url_peticion(parametros: dict[str, str]) -> str:
     WFS no las distingue en los nombres) lo sustituyen los nuestros, para que no
     haya parámetros duplicados.
     """
-    partes = urlsplit(url_base())
+    base = url_base()
+    partes = urlsplit(base)
+    if partes.scheme.lower() not in ("http", "https") or not partes.hostname:
+        raise ValueError(
+            f"{VARIABLE_URL}={base!r} no es una dirección http(s):// con servidor."
+        )
     nuestros = {clave.lower() for clave in parametros}
     conservados = [
         (clave, valor)
@@ -378,3 +388,215 @@ def _nombre_parcela(elemento: etree._Element) -> str | None:
     if ref is not None and (ref.text or "").strip():
         return ref.text.strip()
     return elemento.get(_GML_ID)
+
+
+# --- Estados de la capa y consultas (F2-05, F2-06, F2-09, F2-10, F2-13) -----
+
+OK, VACIO, FALLIDA = "ok", "vacio", "fallida"
+
+VARIABLE_TIMEOUT = "CATASTRO_TIMEOUT_S"
+TIMEOUT_POR_DEFECTO_S = 30.0
+"""D2-02: decidido por José Ángel. Ver docs/PLAN_FASE2.md (mediciones de V-09)."""
+
+# ExceptionReport y ExceptionText se reconocen por su nombre local, con o sin
+# namespace: el enunciado define el caso por el nombre y el texto, y un servidor
+# simulado puede no usar el de OWS 1.1 que manda el Catastro (V-02).
+
+MAX_REDIRECCIONES = 3
+"""Una redirección (p. ej. http → https) no es un fallo del servicio; más de 3, sí."""
+
+# D2-10: el Catastro escribe «No records founded» (V-06). Se acepta también la
+# forma correcta «found», sin distinguir mayúsculas: «founded» la contiene.
+_TEXTO_VACIO = "no records found"
+
+# D2-06: GetParcel de una referencia que no existe (V-08).
+_TEXTO_PARCELA_NO_ENCONTRADA = "no se ha encontrado la parcela"
+
+# F2-13: rectángulos lon/lat aproximados (oeste, sur, este, norte) de las
+# comunidades con catastro foral, que no están en este servicio (A2-3). Son una
+# pista para el motivo, no una afirmación: incluyen también trozos de La
+# Rioja, Burgos, Cantabria, Huesca y Zaragoza.
+ZONAS_FORALES = {
+    "País Vasco": (-3.46, 42.47, -1.72, 43.46),
+    "Navarra": (-2.50, 41.90, -0.72, 43.32),
+}
+
+MOTIVO_HTTP = "El Catastro no ha respondido correctamente. Puede ser un problema pasajero: prueba más tarde."
+MOTIVO_NO_LEGIBLE = "El Catastro ha devuelto una respuesta que no se puede leer. Prueba más tarde."
+MOTIVO_EXCEPCION = "El Catastro no ha podido atender la consulta. Prueba más tarde."
+MOTIVO_PARCELAS_ILEGIBLES = (
+    "El Catastro ha devuelto datos de parcelas que no se pueden interpretar, "
+    "así que no se ha podido hacer el análisis."
+)
+MOTIVO_SIN_CONEXION = "No se ha podido conectar con el Catastro. Prueba más tarde."
+MOTIVO_CONFIGURACION = (
+    "La conexión con el Catastro no está bien configurada. Avisa al administrador."
+)
+MOTIVO_VACIO = "El Catastro no tiene parcelas en esta zona."
+MOTIVO_VACIO_FORAL = (
+    " Si el terreno está en el País Vasco o en Navarra, es lo esperado: allí el "
+    "catastro lo llevan las diputaciones forales y este servicio no lo incluye."
+)
+
+
+@dataclass(frozen=True)
+class ResultadoCapa:
+    """Resultado de consultar la capa del Catastro (F2-05).
+
+    - ``estado``: ok / vacio / fallida.
+    - ``motivo``: para el usuario, en lenguaje llano; None si el estado es ok.
+    - ``detalle``: técnico (código HTTP, texto del ExceptionReport, error de
+      lectura), para el log y como campo extra de la API (D2-05).
+    """
+
+    estado: str
+    motivo: str | None = None
+    parcelas: tuple[ParcelaCatastro, ...] = ()
+    detalle: str | None = None
+
+
+def _fallida(motivo: str, detalle: str | None) -> ResultadoCapa:
+    return ResultadoCapa(FALLIDA, motivo, (), detalle)
+
+
+def _nombre_local(elemento: etree._Element) -> str:
+    return etree.QName(elemento).localname
+
+
+def _textos_excepcion(raiz: etree._Element) -> list[str]:
+    """Textos de todos los ExceptionText, sea cual sea su namespace."""
+    return [
+        " ".join((e.text or "").split())
+        for e in raiz.iter(etree.Element)  # solo elementos: sin comentarios ni PI
+        if _nombre_local(e) == "ExceptionText"
+    ]
+
+
+def interpretar_respuesta(status_http: int, cuerpo: bytes) -> ResultadoCapa:
+    """Aplica la tabla del enunciado a una respuesta (F2-06). Función pura, sin red.
+
+    Orden: (1) HTTP ≠ 200 → fallida, aunque el cuerpo sea correcto, porque el
+    enunciado lo pone en la fila de fallida; (2) no es XML → fallida;
+    (3) ExceptionReport: «No records found(ed)» → vacio, cualquier otro →
+    fallida; (4) FeatureCollection → ok con parcelas, vacio sin ellas (D2-03),
+    fallida si alguna no se puede leer (D2-04); (5) otra raíz → fallida.
+    """
+    if status_http != 200:
+        return _fallida(MOTIVO_HTTP, f"HTTP {status_http}")
+    try:
+        raiz = leer_xml(cuerpo)
+    except GMLIlegible as error:
+        return _fallida(MOTIVO_NO_LEGIBLE, str(error))
+
+    if _nombre_local(raiz) == "ExceptionReport":
+        textos = _textos_excepcion(raiz)
+        detalle = " | ".join(textos) or "ExceptionReport sin texto"
+        if any(_TEXTO_VACIO in t.lower() for t in textos):
+            return ResultadoCapa(VACIO, MOTIVO_VACIO, (), detalle)
+        return _fallida(MOTIVO_EXCEPCION, f"ExceptionReport: {detalle}")
+
+    if raiz.tag == f"{{{NS['wfs']}}}FeatureCollection":
+        try:
+            parcelas = parsear_parcelas(raiz)
+        except GMLIlegible as error:
+            return _fallida(MOTIVO_PARCELAS_ILEGIBLES, str(error))
+        if not parcelas:
+            return ResultadoCapa(VACIO, MOTIVO_VACIO, (), "FeatureCollection sin parcelas")
+        return ResultadoCapa(OK, None, tuple(parcelas), f"{len(parcelas)} parcelas")
+
+    return _fallida(MOTIVO_NO_LEGIBLE, f"Raíz XML inesperada: {raiz.tag}")
+
+
+def timeout_s() -> float:
+    """Segundos de CATASTRO_TIMEOUT_S, leída en cada llamada; 30 si no está (D2-02).
+
+    Lanza ValueError si el valor no es un número positivo: es un error de
+    configuración y no se sustituye en silencio por el valor por defecto.
+    """
+    valor = os.environ.get(VARIABLE_TIMEOUT, "").strip()
+    if not valor:
+        return TIMEOUT_POR_DEFECTO_S
+    try:
+        segundos = float(valor)
+    except ValueError:
+        raise ValueError(f"{VARIABLE_TIMEOUT}={valor!r} no es un número.") from None
+    if not math.isfinite(segundos) or segundos <= 0:
+        raise ValueError(f"{VARIABLE_TIMEOUT}={valor!r} debe ser mayor que 0.")
+    return segundos
+
+
+def _pedir(parametros: dict[str, str]) -> ResultadoCapa:
+    """GET al WFS → ResultadoCapa. Nunca lanza por fallos del servicio (R2-09).
+
+    El timeout de httpx es por fase (conectar, y como máximo ese tiempo entre
+    dos bloques de datos), no un límite del total. No hay reintentos (D2-11). Se
+    siguen hasta MAX_REDIRECCIONES redirecciones; con más, o si la última
+    respuesta no es 200, fallida.
+    """
+    try:
+        segundos = timeout_s()
+        url = url_peticion(parametros)
+    except ValueError as error:
+        return _fallida(MOTIVO_CONFIGURACION, str(error))
+    try:
+        with httpx.Client(
+            timeout=segundos, follow_redirects=True, max_redirects=MAX_REDIRECCIONES
+        ) as cliente:
+            respuesta = cliente.get(url)
+    except httpx.TimeoutException as error:
+        return _fallida(
+            f"El Catastro ha tardado demasiado en responder (más de {segundos:g} s). "
+            "Prueba más tarde.",
+            f"{type(error).__name__}: {error}",
+        )
+    except (httpx.ConnectError, httpx.NetworkError) as error:
+        return _fallida(MOTIVO_SIN_CONEXION, f"{type(error).__name__}: {error}")
+    except (httpx.UnsupportedProtocol, httpx.InvalidURL) as error:
+        return _fallida(MOTIVO_CONFIGURACION, f"{type(error).__name__}: {error}")
+    except httpx.HTTPError as error:
+        return _fallida(MOTIVO_HTTP, f"{type(error).__name__}: {error}")
+    return interpretar_respuesta(respuesta.status_code, respuesta.content)
+
+
+def posible_zona_foral(bbox: tuple[float, float, float, float]) -> bool:
+    """¿El rectángulo (lat_min, lon_min, lat_max, lon_max) toca País Vasco o Navarra? (F2-13)
+
+    Aproximado: es una pista para el motivo, no una afirmación.
+    """
+    lat_min, lon_min, lat_max, lon_max = bbox
+    return any(
+        lon_min <= este and lon_max >= oeste and lat_min <= norte and lat_max >= sur
+        for oeste, sur, este, norte in ZONAS_FORALES.values()
+    )
+
+
+def consultar_bbox(geometria: BaseGeometry) -> ResultadoCapa:
+    """Parcelas del Catastro que tocan el rectángulo de la geometría (F2-09).
+
+    ``geometria`` en EPSG:4258 (lon, lat). Si sale vacio y el rectángulo cae en
+    País Vasco o Navarra, el motivo lo sugiere (A2-3).
+    """
+    bbox = bbox_catastro(geometria)
+    resultado = _pedir(parametros_bbox(bbox))
+    if resultado.estado == VACIO and posible_zona_foral(bbox):
+        return ResultadoCapa(
+            VACIO, MOTIVO_VACIO + MOTIVO_VACIO_FORAL, (), resultado.detalle
+        )
+    return resultado
+
+
+def consultar_parcela(refcat: str) -> ResultadoCapa:
+    """Una parcela por su referencia catastral, con GetParcel (F2-10).
+
+    Lanza ReferenciaNoValida si la referencia no tiene el formato (es un error
+    de la entrada, no del servicio). Si el Catastro dice que no existe, el
+    estado es fallida (D2-06: no es «No records founded») con un motivo claro.
+    """
+    referencia = normalizar_refcat(refcat)
+    resultado = _pedir(parametros_parcela(referencia))
+    if resultado.estado == FALLIDA and _TEXTO_PARCELA_NO_ENCONTRADA in (resultado.detalle or "").lower():
+        return _fallida(
+            f"No existe ninguna parcela con la referencia catastral {referencia}.",
+            resultado.detalle,
+        )
+    return resultado

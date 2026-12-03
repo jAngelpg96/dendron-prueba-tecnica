@@ -1,27 +1,36 @@
 """Tests de app/catastro.py. Los T2-xx son los de docs/PLAN_FASE2.md.
 
-Ninguno usa la red. Cubren, por ahora, la construcción de las peticiones
-(commit 4) y la lectura del GML con las respuestas reales guardadas en
-tests/fixtures (commit 5).
+Ninguno usa la red: las respuestas reales están guardadas en tests/fixtures y
+respx intercepta httpx (con assert_all_mocked: una petición sin simular falla).
 """
 
 import re
 from pathlib import Path
 
+import httpx
 import pytest
+import respx
 import shapely
 from lxml import etree
 
 from app.catastro import (
+    FALLIDA,
+    OK,
     URL_CATASTRO_POR_DEFECTO,
+    VACIO,
     GMLIlegible,
     ReferenciaNoValida,
     _parser_xml_seguro,
+    consultar_bbox,
+    consultar_parcela,
+    interpretar_respuesta,
     leer_xml,
     parametros_bbox,
     parametros_parcela,
     parsear_parcelas,
     poslist_a_coordenadas,
+    posible_zona_foral,
+    timeout_s,
     url_base,
     url_peticion,
 )
@@ -511,3 +520,434 @@ def test_tolerancia_sin_count_sigue_exigiendo_anillo_cerrado():
     )
     with pytest.raises(GMLIlegible, match="sin cerrar"):
         parsear_parcelas(leer_xml(cuerpo))
+
+
+# --- Estados de la capa: interpretar_respuesta (función pura) ----------------
+
+PALABRAS_TECNICAS = ("HTTP", "Exception", "XML", "Traceback", "httpx", "GML", "timeout", "None")
+
+
+def _motivo_llano(motivo: str) -> None:
+    """R2-12: el motivo es para alguien que no es informático."""
+    assert motivo and motivo[0].isupper() and motivo.endswith(".")
+    for palabra in PALABRAS_TECNICAS:
+        assert palabra not in motivo, (palabra, motivo)
+
+
+def test_t2_04_pinarejos_ok_con_19_parcelas():
+    resultado = interpretar_respuesta(200, _bytes("bbox_pinarejos.xml"))
+    assert resultado.estado == OK
+    assert resultado.motivo is None
+    assert [p.refcat for p in resultado.parcelas] == [
+        r for r, _ in _contar_con_regex(_bytes("bbox_pinarejos.xml"))
+    ]
+
+
+@pytest.mark.parametrize("fichero", ["bbox_mar.xml", "bbox_pamplona.xml"])
+def test_t2_07_no_records_founded_es_vacio(fichero):
+    resultado = interpretar_respuesta(200, _bytes(fichero))
+    assert resultado.estado == VACIO
+    assert resultado.parcelas == ()
+    _motivo_llano(resultado.motivo)
+    assert "No records founded" in resultado.detalle
+
+
+@pytest.mark.parametrize(
+    "texto", ["No records founded", "No records found", "NO RECORDS FOUNDED for BBOX"]
+)
+def test_t2_07_variantes_de_no_records_d2_10(texto):
+    cuerpo = _bytes("bbox_mar.xml").replace(
+        b"No records founded for BBOX and SRS provided", texto.encode()
+    )
+    assert interpretar_respuesta(200, cuerpo).estado == VACIO
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        _bytes("bbox_mar.xml").replace(b"/ows/1.1", b"/ows/2.0"),
+        _bytes("bbox_mar.xml").replace(b"http://www.opengis.net/ows/1.1", b"urn:otra:cosa"),
+        # Sin namespace, como lo escribiría a mano un servidor simulado.
+        b"<ExceptionReport><Exception><ExceptionText>No records founded</ExceptionText>"
+        b"</Exception></ExceptionReport>",
+        b"<ows:ExceptionReport xmlns:ows='urn:x'><ows:Exception><ows:ExceptionText>"
+        b"No records founded</ows:ExceptionText></ows:Exception></ows:ExceptionReport>",
+    ],
+    ids=["ows_2_0", "otro_namespace", "sin_namespace", "prefijo_propio"],
+)
+def test_t2_07_exception_report_por_nombre_local_con_o_sin_namespace(cuerpo):
+    assert interpretar_respuesta(200, cuerpo).estado == VACIO
+
+
+def test_t2_08_exception_report_sin_namespace_con_otro_texto_es_fallida():
+    cuerpo = b"<ExceptionReport><Exception><ExceptionText>Error interno</ExceptionText></Exception></ExceptionReport>"
+    resultado = interpretar_respuesta(200, cuerpo)
+    assert resultado.estado == FALLIDA
+    assert "Error interno" in resultado.detalle
+
+
+def test_t2_08_no_records_fuera_de_exception_text_no_cuenta():
+    """El texto tiene que estar en un ExceptionText, no en cualquier parte del documento."""
+    cuerpo = (
+        b"<ExceptionReport><Exception><Nota>No records founded</Nota>"
+        b"<ExceptionText>Error interno</ExceptionText></Exception></ExceptionReport>"
+    )
+    assert interpretar_respuesta(200, cuerpo).estado == FALLIDA
+
+
+def test_t2_07_feature_collection_sin_parcelas_es_vacio_d2_03():
+    cuerpo = b'<FeatureCollection xmlns="http://www.opengis.net/wfs/2.0" numberReturned="0"/>'
+    assert interpretar_respuesta(200, cuerpo).estado == VACIO
+
+
+def test_t2_08_otro_exception_report_es_fallida_con_el_texto_en_detalle():
+    resultado = interpretar_respuesta(200, _bytes("bbox_mal_formado.xml"))
+    assert resultado.estado == FALLIDA
+    assert "One or more BBOX values are null" in resultado.detalle
+    assert "BBOX" not in resultado.motivo
+    _motivo_llano(resultado.motivo)
+
+
+def test_t2_08_raiz_desconocida_es_fallida():
+    resultado = interpretar_respuesta(200, b"<Informe><Texto>No records founded</Texto></Informe>")
+    assert resultado.estado == FALLIDA
+    assert resultado.detalle == "Raíz XML inesperada: Informe"
+
+
+@pytest.mark.parametrize(
+    "status, cuerpo",
+    [
+        (500, "bbox_mar.xml"),
+        (503, "bbox_mal_formado.xml"),
+        (404, "bbox_mar.xml"),
+        (200, b"<html><body><h1>Error interno</h1></body></html>"),
+        (200, b"<html><body>Error</body>"),  # HTML que ni siquiera es XML
+        (200, b""),
+        (200, b"Service Unavailable"),
+        (200, b'<?xml version="1.0"?><respuesta>otra cosa</respuesta>'),
+    ],
+)
+def test_t2_10_respuestas_de_fallo_son_fallida(status, cuerpo):
+    if isinstance(cuerpo, str):
+        cuerpo = _bytes(cuerpo)
+    resultado = interpretar_respuesta(status, cuerpo)
+    assert resultado.estado == FALLIDA
+    assert resultado.parcelas == ()
+    _motivo_llano(resultado.motivo)
+    assert resultado.detalle
+
+
+def test_t2_11_http_500_con_feature_collection_valida_es_fallida():
+    """Manda el código HTTP: el enunciado pone HTTP ≠ 200 en la fila de fallida."""
+    resultado = interpretar_respuesta(500, _bytes("bbox_pinarejos.xml"))
+    assert resultado.estado == FALLIDA
+    assert resultado.detalle == "HTTP 500"
+
+
+def test_t2_13_parcela_ilegible_da_fallida_con_la_parcela_en_detalle():
+    cuerpo = _p02_cambiando(b'uom="m2"', b'uom="ha"')
+    resultado = interpretar_respuesta(200, cuerpo)
+    assert resultado.estado == FALLIDA
+    assert "27023A14100219" in resultado.detalle
+    _motivo_llano(resultado.motivo)
+
+
+def test_t2_14_xxe_da_fallida(tmp_path):
+    secreto = tmp_path / "secreto.txt"
+    secreto.write_text("CONTENIDO-SECRETO-123", encoding="ascii")
+    resultado = interpretar_respuesta(200, _xml_con_entidad_externa(secreto))
+    assert resultado.estado == FALLIDA
+    assert "CONTENIDO-SECRETO-123" not in f"{resultado.motivo} {resultado.detalle}"
+
+
+def test_parcela_no_valida_no_cambia_el_estado_ok():
+    """A2-1: la geometría no válida la decide analisis.py (commit 7), no este módulo."""
+    resultado = interpretar_respuesta(200, _bytes("extracto_casos_especiales.xml"))
+    assert resultado.estado == OK
+    assert sum(not p.valida for p in resultado.parcelas) == 2
+
+
+# --- Consultas por red, simuladas con respx ---------------------------------
+
+FINCA_PAMPLONA = shapely.box(-1.6470, 42.8120, -1.6460, 42.8130)  # lon, lat (P-08)
+
+
+def _finca_pinarejos():
+    return preparar_finca(PINAREJOS_WKT, "EPSG:23030").geometria_etrs89
+
+
+def test_t2_01_la_consulta_sale_hacia_catastro_wfs_url(monkeypatch, respx_mock):
+    monkeypatch.setenv("CATASTRO_WFS_URL", "http://catastro-falso.test:8080/wfs")
+    ruta = respx_mock.get(host="catastro-falso.test").mock(
+        return_value=httpx.Response(200, content=_bytes(P02))
+    )
+    resultado = consultar_parcela("27023A14100219")
+    assert resultado.estado == OK
+    assert str(ruta.calls.last.request.url) == (
+        "http://catastro-falso.test:8080/wfs?service=wfs&version=2&request=getfeature"
+        "&STOREDQUERIE_ID=GetParcel&srsname=EPSG::4258&refcat=27023A14100219"
+    )
+
+
+def test_t2_04_consultar_bbox_pinarejos_pide_la_url_de_p01_y_da_ok(respx_mock):
+    ruta = respx_mock.get(URL_P01).mock(
+        return_value=httpx.Response(200, content=_bytes("bbox_pinarejos.xml"))
+    )
+    resultado = consultar_bbox(_finca_pinarejos())
+    assert ruta.called
+    assert resultado.estado == OK
+    assert len(resultado.parcelas) == 19
+
+
+@pytest.mark.parametrize(
+    "refcat, fichero, area",
+    [
+        ("27023A14100219", "parcela_27023A14100219.xml", 18409),
+        ("38043A01700438", "parcela_38043A01700438.xml", 1944084),
+    ],
+)
+def test_t2_06_consultar_parcela_lugo_y_tenerife(refcat, fichero, area, respx_mock):
+    respx_mock.get(url__startswith=URL_CATASTRO_POR_DEFECTO, params={"refcat": refcat}).mock(
+        return_value=httpx.Response(200, content=_bytes(fichero))
+    )
+    resultado = consultar_parcela(refcat)
+    assert resultado.estado == OK
+    (parcela,) = resultado.parcelas
+    assert (parcela.refcat, parcela.area_catastro_m2) == (refcat, area)
+
+
+def test_t2_09_parcela_inexistente_es_fallida_con_motivo_claro_d2_06(respx_mock):
+    respx_mock.get(url__startswith=URL_CATASTRO_POR_DEFECTO).mock(
+        return_value=httpx.Response(200, content=_bytes("parcela_inexistente.xml"))
+    )
+    resultado = consultar_parcela("00000A00000000")
+    assert resultado.estado == FALLIDA
+    assert resultado.motivo == "No existe ninguna parcela con la referencia catastral 00000A00000000."
+    assert "No se ha encontrado la parcela" in resultado.detalle
+
+
+def test_t2_09_refcat_mal_escrita_no_llega_a_pedirse():
+    with respx.mock(assert_all_called=False) as router:
+        with pytest.raises(ReferenciaNoValida):
+            consultar_parcela("27023A14100219&bbox=1")
+        assert not router.calls
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.ReadTimeout("tiempo agotado"),
+        httpx.ConnectTimeout("tiempo agotado al conectar"),
+        httpx.ConnectError("conexión rechazada"),
+        httpx.ReadError("conexión cortada"),
+        httpx.RemoteProtocolError("el servidor cerró la conexión"),
+    ],
+)
+def test_t2_10_errores_de_red_son_fallida_sin_lanzar(error):
+    with respx.mock(assert_all_mocked=True) as router:
+        router.get(url__startswith=URL_CATASTRO_POR_DEFECTO).mock(side_effect=error)
+        resultado = consultar_bbox(_finca_pinarejos())
+    assert resultado.estado == FALLIDA
+    _motivo_llano(resultado.motivo)
+    assert type(error).__name__ in resultado.detalle
+
+
+@pytest.mark.parametrize(
+    "error", [httpx.ConnectError("conexión rechazada"), httpx.ReadError("conexión cortada")]
+)
+def test_t2_10_sin_conexion_lo_dice_en_el_motivo(error):
+    with respx.mock(assert_all_mocked=True) as router:
+        router.get(url__startswith=URL_CATASTRO_POR_DEFECTO).mock(side_effect=error)
+        resultado = consultar_bbox(_finca_pinarejos())
+    assert resultado.motivo.startswith("No se ha podido conectar con el Catastro")
+
+
+def test_t2_10_el_timeout_se_menciona_en_el_motivo():
+    with respx.mock(assert_all_mocked=True) as router:
+        router.get(url__startswith=URL_CATASTRO_POR_DEFECTO).mock(
+            side_effect=httpx.ReadTimeout("tiempo agotado")
+        )
+        resultado = consultar_bbox(_finca_pinarejos())
+    assert "tardado demasiado" in resultado.motivo and "30 s" in resultado.motivo
+
+
+@pytest.mark.parametrize("status", [500, 503])
+def test_t2_10_http_5xx_de_red_es_fallida(status):
+    with respx.mock(assert_all_mocked=True) as router:
+        router.get(url__startswith=URL_CATASTRO_POR_DEFECTO).mock(
+            return_value=httpx.Response(status, content=_bytes("bbox_mar.xml"))
+        )
+        resultado = consultar_bbox(_finca_pinarejos())
+    assert resultado.estado == FALLIDA
+    assert resultado.detalle == f"HTTP {status}"
+
+
+@pytest.mark.parametrize("url", ["no-es-una-url", "ftp://catastro.test/wfs", "http://"])
+def test_t2_10_url_mal_configurada_es_fallida_y_no_se_pide_nada(monkeypatch, url):
+    monkeypatch.setenv("CATASTRO_WFS_URL", url)
+    with respx.mock(assert_all_called=False) as router:
+        resultado = consultar_bbox(_finca_pinarejos())
+        assert not router.calls
+    assert resultado.estado == FALLIDA
+    assert "CATASTRO_WFS_URL" in resultado.detalle
+    _motivo_llano(resultado.motivo)
+
+
+def test_t2_10_content_type_html_no_importa_si_el_cuerpo_es_correcto(respx_mock):
+    """R2-05: el estado se decide por el contenido, no por las cabeceras."""
+    respx_mock.get(url__startswith=URL_CATASTRO_POR_DEFECTO).mock(
+        return_value=httpx.Response(
+            200, content=_bytes("bbox_pinarejos.xml"), headers={"Content-Type": "text/html"}
+        )
+    )
+    assert consultar_bbox(_finca_pinarejos()).estado == OK
+
+
+# --- Redirecciones -----------------------------------------------------------
+
+
+def test_redireccion_http_a_https_acaba_en_ok():
+    with respx.mock(assert_all_mocked=True, assert_all_called=True) as router:
+        router.get(url__startswith="http://ovc.catastro.meh.es/").mock(
+            return_value=httpx.Response(
+                301, headers={"Location": URL_P01.replace("http://", "https://")}
+            )
+        )
+        destino = router.get(url__startswith="https://ovc.catastro.meh.es/").mock(
+            return_value=httpx.Response(200, content=_bytes("bbox_pinarejos.xml"))
+        )
+        resultado = consultar_bbox(_finca_pinarejos())
+    assert resultado.estado == OK
+    assert len(resultado.parcelas) == 19
+    assert str(destino.calls.last.request.url) == URL_P01.replace("http://", "https://")
+
+
+@pytest.mark.parametrize("saltos, estado", [(3, OK), (4, FALLIDA)])
+def test_hasta_3_redirecciones(saltos, estado):
+    """Con 3 saltos se llega; con 4, fallida (y sin lanzar)."""
+    with respx.mock(assert_all_mocked=True, assert_all_called=False) as router:
+        for n in range(saltos):
+            router.get(url__startswith=f"http://salto{n}.test/").mock(
+                return_value=httpx.Response(301, headers={"Location": f"http://salto{n + 1}.test/wfs"})
+            )
+        router.get(url__startswith=f"http://salto{saltos}.test/").mock(
+            return_value=httpx.Response(200, content=_bytes("bbox_pinarejos.xml"))
+        )
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setenv("CATASTRO_WFS_URL", "http://salto0.test/wfs")
+            resultado = consultar_bbox(_finca_pinarejos())
+    assert resultado.estado == estado
+    if estado == FALLIDA:
+        assert "TooManyRedirects" in resultado.detalle
+        _motivo_llano(resultado.motivo)
+
+
+def test_redireccion_que_acaba_en_error_es_fallida():
+    with respx.mock(assert_all_mocked=True) as router:
+        router.get(url__startswith="http://ovc.catastro.meh.es/").mock(
+            return_value=httpx.Response(302, headers={"Location": "https://otro.test/wfs"})
+        )
+        router.get(url__startswith="https://otro.test/").mock(return_value=httpx.Response(503))
+        resultado = consultar_bbox(_finca_pinarejos())
+    assert resultado.estado == FALLIDA
+    assert resultado.detalle == "HTTP 503"
+
+
+# --- T2-15: timeout ----------------------------------------------------------
+
+
+def _timeout_de_la_peticion(monkeypatch, valor):
+    if valor is not None:
+        monkeypatch.setenv("CATASTRO_TIMEOUT_S", valor)
+    else:
+        monkeypatch.delenv("CATASTRO_TIMEOUT_S", raising=False)
+    vistos = []
+
+    def responder(request):
+        vistos.append(request.extensions["timeout"])
+        return httpx.Response(200, content=_bytes("bbox_pinarejos.xml"))
+
+    with respx.mock(assert_all_mocked=True) as router:
+        router.get(url__startswith=URL_CATASTRO_POR_DEFECTO).mock(side_effect=responder)
+        consultar_bbox(_finca_pinarejos())
+    (timeout,) = vistos
+    return timeout
+
+
+def test_t2_15_timeout_por_defecto_30_s_en_todas_las_fases(monkeypatch):
+    assert _timeout_de_la_peticion(monkeypatch, None) == {
+        "connect": 30.0, "read": 30.0, "write": 30.0, "pool": 30.0
+    }
+
+
+def test_t2_15_timeout_configurable(monkeypatch):
+    assert _timeout_de_la_peticion(monkeypatch, "5")["read"] == 5.0
+
+
+@pytest.mark.parametrize("valor", ["abc", "0", "-3", "nan", "inf"])
+def test_t2_15_timeout_mal_configurado_es_fallida_y_no_se_pide_nada(monkeypatch, valor):
+    monkeypatch.setenv("CATASTRO_TIMEOUT_S", valor)
+    with pytest.raises(ValueError):
+        timeout_s()
+    with respx.mock(assert_all_called=False) as router:
+        resultado = consultar_bbox(_finca_pinarejos())
+        assert not router.calls
+    assert resultado.estado == FALLIDA
+    assert "CATASTRO_TIMEOUT_S" in resultado.detalle
+    _motivo_llano(resultado.motivo)
+
+
+# --- T2-16: País Vasco y Navarra --------------------------------------------
+
+
+@pytest.mark.parametrize("fichero", ["bbox_mar.xml", "bbox_pamplona.xml"])
+def test_t2_16_vacio_en_pamplona_menciona_la_zona_foral(fichero):
+    with respx.mock(assert_all_mocked=True) as router:
+        router.get(url__startswith=URL_CATASTRO_POR_DEFECTO).mock(
+            return_value=httpx.Response(200, content=_bytes(fichero))
+        )
+        pamplona = consultar_bbox(FINCA_PAMPLONA)
+        cuenca = consultar_bbox(_finca_pinarejos())
+    assert pamplona.estado == cuenca.estado == VACIO
+    assert "País Vasco" in pamplona.motivo and "Navarra" in pamplona.motivo
+    assert "Navarra" not in cuenca.motivo
+    _motivo_llano(pamplona.motivo)
+
+
+def test_t2_16_ok_en_zona_foral_sigue_siendo_ok():
+    """La pista solo se añade a un vacio: un ok en esa zona no se toca."""
+    with respx.mock(assert_all_mocked=True) as router:
+        router.get(url__startswith=URL_CATASTRO_POR_DEFECTO).mock(
+            return_value=httpx.Response(200, content=_bytes("bbox_pinarejos.xml"))
+        )
+        resultado = consultar_bbox(FINCA_PAMPLONA)
+    assert resultado.estado == OK
+    assert resultado.motivo is None
+    assert len(resultado.parcelas) == 19
+
+
+def test_t2_16_la_pista_foral_no_se_da_si_hay_fallo():
+    with respx.mock(assert_all_mocked=True) as router:
+        router.get(url__startswith=URL_CATASTRO_POR_DEFECTO).mock(
+            return_value=httpx.Response(200, content=_bytes("bbox_mal_formado.xml"))
+        )
+        resultado = consultar_bbox(FINCA_PAMPLONA)
+    assert resultado.estado == FALLIDA
+    assert "Navarra" not in resultado.motivo
+
+
+@pytest.mark.parametrize(
+    "lugar, lat, lon, foral",
+    [
+        ("Pamplona", 42.81, -1.64, True),
+        ("Bilbao", 43.26, -2.93, True),
+        ("Vitoria", 42.85, -2.67, True),
+        ("Tudela", 42.06, -1.60, True),
+        ("Cuenca (Pinarejos)", 40.25, -2.08, False),
+        ("Madrid", 40.42, -3.70, False),
+        ("Santander", 43.46, -3.80, False),
+        ("Huesca", 42.14, -0.41, False),
+    ],
+)
+def test_t2_16_posible_zona_foral(lugar, lat, lon, foral):
+    assert posible_zona_foral((lat, lon, lat + 0.001, lon + 0.001)) is foral, lugar
