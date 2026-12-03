@@ -40,7 +40,7 @@ log = logging.getLogger(__name__)
 MAX_NOMBRE = 200
 
 MENSAJE_ERROR_INTERNO = (
-    "Ha ocurrido un error inesperado en el servidor. Inténtalo de nuevo más tarde."
+    "Ha ocurrido un error inesperado en el servidor. Inténtelo de nuevo más tarde."
 )
 
 
@@ -122,7 +122,7 @@ def _mensaje_validacion(errores: list[dict]) -> str:
         if tipo == "json_invalid":
             texto = "Los datos enviados no son un JSON válido."
         elif tipo == "missing" and campo is None:
-            texto = "Faltan los datos de la finca: envía nombre, geometria y crs."
+            texto = "Faltan los datos de la finca: envíe nombre, geometria y crs."
         elif campo is None or tipo in ("model_attributes_type", "dict_type"):
             texto = (
                 "Los datos de la finca deben enviarse como un objeto JSON con "
@@ -171,7 +171,7 @@ def crear_app(repositorio: RepositorioFincas | None = None) -> FastAPI:
         return _detalle(
             500,
             "El servidor no puede transformar coordenadas desde ED50 ahora mismo. "
-            "Avisa al administrador.",
+            "Avise al administrador.",
         )
 
     @app.exception_handler(Exception)

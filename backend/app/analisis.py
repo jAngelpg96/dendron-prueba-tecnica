@@ -29,7 +29,7 @@ MOTIVO_SIN_CRUCES = (
 
 MOTIVO_ERROR_CRUCE = (
     "No se ha podido calcular qué parte de la finca ocupa cada parcela del Catastro. "
-    "Prueba más tarde o revisa el límite de la finca."
+    "Inténtelo más tarde o revise el límite de la finca."
 )
 
 
