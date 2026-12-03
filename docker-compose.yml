@@ -1,0 +1,52 @@
+# Base de datos PostgreSQL + API + frontend. Uso: docker compose up -d --build
+# y abra http://localhost:8080 (la API queda en http://localhost:8000).
+# Los valores se pueden cambiar en un fichero .env (ver .env.example).
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fincas}
+      POSTGRES_USER: ${POSTGRES_USER:-fincas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fincas}
+    volumes:
+      - datos_postgres:/var/lib/postgresql/data # los datos sobreviven a reinicios
+    # Sin puerto publicado: solo la API llega a la base de datos. Para usarla desde
+    # fuera de Docker (tests de PostgreSQL), ver docker-compose.db-local.yml.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-fincas}:${POSTGRES_PASSWORD:-fincas}@db:5432/${POSTGRES_DB:-fincas}
+      # Vacía = la del Catastro real. Para simular fallos, apúntela a otro servidor
+      # (desde el contenedor, el equipo anfitrión es host.docker.internal).
+      CATASTRO_WFS_URL: ${CATASTRO_WFS_URL:-}
+      CATASTRO_TIMEOUT_S: ${CATASTRO_TIMEOUT_S:-30}
+      # Orígenes que pueden llamar a la API desde el navegador: el frontend de este
+      # compose y el servidor de desarrollo de Vite (5173).
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:${FRONTEND_PUERTO:-8080},http://127.0.0.1:${FRONTEND_PUERTO:-8080},http://localhost:5173,http://127.0.0.1:5173}
+    ports:
+      - "${API_PUERTO:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # La usa el navegador del usuario, así que apunta al puerto publicado de la API.
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:${API_PUERTO:-8000}}
+    ports:
+      - "${FRONTEND_PUERTO:-8080}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  datos_postgres:

@@ -1,0 +1,8 @@
+# Opcional: publica PostgreSQL en el propio equipo (solo 127.0.0.1), para ejecutar
+# la API o los tests de PostgreSQL fuera de Docker. Se usa junto al principal:
+#   docker compose -f docker-compose.yml -f docker-compose.db-local.yml up -d
+# Puerto 55432 por defecto para no chocar con un PostgreSQL local en el 5432.
+services:
+  db:
+    ports:
+      - "127.0.0.1:${POSTGRES_PUERTO:-55432}:5432"

@@ -421,16 +421,16 @@ ZONAS_FORALES = {
     "Navarra": (-2.50, 41.90, -0.72, 43.32),
 }
 
-MOTIVO_HTTP = "El Catastro no ha respondido correctamente. Puede ser un problema pasajero: prueba más tarde."
-MOTIVO_NO_LEGIBLE = "El Catastro ha devuelto una respuesta que no se puede leer. Prueba más tarde."
-MOTIVO_EXCEPCION = "El Catastro no ha podido atender la consulta. Prueba más tarde."
+MOTIVO_HTTP = "El Catastro no ha respondido correctamente. Puede ser un problema pasajero: inténtelo más tarde."
+MOTIVO_NO_LEGIBLE = "El Catastro ha devuelto una respuesta que no se puede leer. Inténtelo más tarde."
+MOTIVO_EXCEPCION = "El Catastro no ha podido atender la consulta. Inténtelo más tarde."
 MOTIVO_PARCELAS_ILEGIBLES = (
     "El Catastro ha devuelto datos de parcelas que no se pueden interpretar, "
     "así que no se ha podido hacer el análisis."
 )
-MOTIVO_SIN_CONEXION = "No se ha podido conectar con el Catastro. Prueba más tarde."
+MOTIVO_SIN_CONEXION = "No se ha podido conectar con el Catastro. Inténtelo más tarde."
 MOTIVO_CONFIGURACION = (
-    "La conexión con el Catastro no está bien configurada. Avisa al administrador."
+    "La conexión con el Catastro no está bien configurada. Avise al administrador."
 )
 MOTIVO_VACIO = "El Catastro no tiene parcelas en esta zona."
 MOTIVO_VACIO_FORAL = (
@@ -447,16 +447,24 @@ class ResultadoCapa:
     - ``motivo``: para el usuario, en lenguaje llano; None si el estado es ok.
     - ``detalle``: técnico (código HTTP, texto del ExceptionReport, error de
       lectura), para el log y como campo extra de la API (D2-05).
+    - ``origen``: solo si es fallida, de dónde viene el fallo. ORIGEN_SERVICIO si
+      el Catastro no ha respondido bien; ORIGEN_ANALISIS si ha respondido, pero
+      el cruce con la finca no se ha podido completar (analisis.py).
     """
 
     estado: str
     motivo: str | None = None
     parcelas: tuple[ParcelaCatastro, ...] = ()
     detalle: str | None = None
+    origen: str | None = None
+
+
+ORIGEN_SERVICIO = "servicio"
+ORIGEN_ANALISIS = "analisis"
 
 
 def _fallida(motivo: str, detalle: str | None) -> ResultadoCapa:
-    return ResultadoCapa(FALLIDA, motivo, (), detalle)
+    return ResultadoCapa(FALLIDA, motivo, (), detalle, ORIGEN_SERVICIO)
 
 
 def _nombre_local(elemento: etree._Element) -> str:
@@ -546,7 +554,7 @@ def _pedir(parametros: dict[str, str]) -> ResultadoCapa:
     except httpx.TimeoutException as error:
         return _fallida(
             f"El Catastro ha tardado demasiado en responder (más de {segundos:g} s). "
-            "Prueba más tarde.",
+            "Inténtelo más tarde.",
             f"{type(error).__name__}: {error}",
         )
     except (httpx.ConnectError, httpx.NetworkError) as error:

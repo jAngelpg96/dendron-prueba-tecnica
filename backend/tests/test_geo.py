@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import shapely
 import shapely.validation
-from pyproj import Transformer
+from pyproj import CRS, Transformer
 from pyproj.transformer import TransformerGroup
 from shapely.geometry.base import BaseGeometry
 
@@ -206,6 +206,40 @@ def test_t17_ed50_en_canarias_se_rechaza_porque_no_hay_transformacion_precisa():
     with pytest.raises(FincaInvalida) as error:
         a_etrs89(entrada.geometria, entrada.crs)
     assert "No hay una transformación precisa" in str(error.value)
+
+
+def _cuadrado_en_tenerife(crs: str) -> str:
+    # Cuadrado en Tenerife (lon -16,40, lat 28,44) escrito en `crs`.
+    x, y = Transformer.from_crs("EPSG:4258", crs, always_xy=True).transform(-16.40, 28.44)
+    lado = 0.001 if CRS.from_user_input(crs).is_geographic else 100
+    return f"POLYGON (({x} {y}, {x + lado} {y}, {x + lado} {y + lado}, {x} {y + lado}, {x} {y}))"
+
+
+@pytest.mark.parametrize(
+    ("crs", "nombre"),
+    [
+        ("EPSG:4326", "WGS 84 (EPSG:4326)"),
+        ("EPSG:32628", "WGS 84 (EPSG:4326)"),
+        ("EPSG:4081", "REGCAN95 (EPSG:4081)"),
+        ("EPSG:4083", "REGCAN95 (EPSG:4081)"),
+    ],
+)
+def test_t17b_en_canarias_wgs84_y_regcan95_se_toman_como_etrs89(crs, nombre):
+    entrada = validar_entrada(_cuadrado_en_tenerife(crs), crs)
+    resultado = a_etrs89(entrada.geometria, entrada.crs)
+    assert f"transformación nula: {nombre} se toma como ETRS89 en Canarias" in resultado.operacion
+    assert resultado.precision_m == 1.0
+    # Transformación nula: el vértice queda donde estaba (salvo la proyección inversa).
+    lon, lat = _primer_vertice(resultado.geometria)
+    assert lon == pytest.approx(-16.40, abs=1e-9) and lat == pytest.approx(28.44, abs=1e-9)
+
+
+@pytest.mark.parametrize("crs", ["EPSG:4258", "EPSG:25828"])
+def test_t17c_etrs89_en_canarias_se_acepta_sin_cambio_de_sistema(crs):
+    entrada = validar_entrada(_cuadrado_en_tenerife(crs), crs)
+    resultado = a_etrs89(entrada.geometria, entrada.crs)
+    assert "sin cambio de sistema geodésico" in resultado.operacion
+    assert resultado.precision_m == 0.0
 
 
 def test_t18_el_resultado_es_lon_lat_y_no_lat_lon():

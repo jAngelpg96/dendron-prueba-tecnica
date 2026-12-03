@@ -116,6 +116,13 @@ Entorno: pyproj 3.8.0, PROJ 9.8.1, shapely 2.2.0, sin rejillas extra y sin red (
   - En Melilla, el ámbito EPSG de la (12) dice cubrirla, pero `es_ign_SPED2ETV2.tif` no tiene datos allí (devuelve `inf`, T-42). No se cambia el criterio de cobertura para usar otra operación menos precisa.
   - En Canarias no hay ninguna transformación ED50→ETRS89 que no sea Ballpark (H-08, T-17).
   - En los dos casos se pide al usuario que envíe la finca en ETRS89.
+- **Corregido al probar la app (fase 5): WGS 84, REGCAN95 y ETRS89 en grados se rechazaban en Canarias.**
+  - Causa: el ámbito EPSG de ETRS89 y de «ETRS89 to WGS 84 (1)» no incluye Canarias (latitud mínima 33,26), así que el criterio de cobertura no encontraba ninguna operación. Fallaban `EPSG:4326`, `32628`, `4081`, `4083` y también `4258`; `25828` ya funcionaba.
+  - Solución (`GEODESICOS_EQUIVALENTES_CANARIAS` en `geo.py`): si la finca está en Canarias (rectángulo de `ZONAS_ESPANA`) y su sistema geográfico de base es WGS 84 (4326) o REGCAN95 (4081), se toma como ETRS89 con una **transformación nula** de ~1 m de precisión. Si el CRS es proyectado, antes se aplica la inversa de su proyección, que es exacta. Es la práctica habitual y coincide con que el Catastro sirva Canarias en `EPSG:4258`. Si la base ya es ETRS89 (4258), no hay equivalencia que suponer: la conversión es exacta y la precisión es 0.
+  - La operación usada queda en `transformacion` (p. ej. «transformación nula: WGS 84 (EPSG:4326) se toma como ETRS89 en Canarias…»).
+  - **Limitación:** WGS 84, REGCAN95 y ETRS89 son marcos de referencia distintos. Su diferencia en Canarias es del orden de 1 m y cambia con los años; aquí se toma como cero. Para lindes con precisión submétrica habría que aplicar una transformación entre marcos con su época, que este proyecto no hace. Fuera de Canarias no cambia nada: WGS 84 sigue usando «ETRS89 to WGS 84 (1)».
+  - ED50 en Canarias se sigue rechazando (T-17).
+  - Tests: T-17b y T-17c en `test_geo.py`. En `test_api.py`, la parcela 38043A01700438 de P-03 en `EPSG:4326` y en `EPSG:32628` se acepta y da esa parcela al 100 %, y ED50 en Canarias da 422.
 - **Limitación:** en Cataluña existe una rejilla del ICGC más precisa (0,05 m) que no se incluye; allí se usa la del IGN (0,2 m).
 
 ### 3.3 Cómo se comprueba que es la buena y no la de por defecto
