@@ -1,0 +1,37 @@
+# Base de datos PostgreSQL + API. Uso: docker compose up --build
+# Los valores se pueden cambiar en un fichero .env (ver .env.example).
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fincas}
+      POSTGRES_USER: ${POSTGRES_USER:-fincas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fincas}
+    volumes:
+      - datos_postgres:/var/lib/postgresql/data # los datos sobreviven a reinicios
+    ports:
+      # Solo en el propio equipo, para ejecutar la API o los tests fuera de Docker.
+      - "127.0.0.1:${POSTGRES_PUERTO:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-fincas}:${POSTGRES_PASSWORD:-fincas}@db:5432/${POSTGRES_DB:-fincas}
+      # Vacía = la del Catastro real. Para simular fallos, apúntela a otro servidor
+      # (desde el contenedor, el equipo anfitrión es host.docker.internal).
+      CATASTRO_WFS_URL: ${CATASTRO_WFS_URL:-}
+      CATASTRO_TIMEOUT_S: ${CATASTRO_TIMEOUT_S:-30}
+    ports:
+      - "${API_PUERTO:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  datos_postgres:
