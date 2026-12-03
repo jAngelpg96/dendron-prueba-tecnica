@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pyproj
 import shapely
-from pyproj import CRS, Transformer
+from pyproj import CRS, Geod, Transformer
 from pyproj.aoi import AreaOfInterest
 from pyproj.exceptions import CRSError
 from pyproj.transformer import TransformerGroup
@@ -187,18 +187,26 @@ def area_de_interes(geometria: BaseGeometry, crs: CRS) -> AreaOfInterest:
     de MARGEN_AOI_GRADOS (~550 m) para absorber ese error. Solo sirve para
     elegir la operación; nunca se usa para el resultado. Ampliar la zona hace
     el criterio de cobertura más estricto, nunca más permisivo.
+
+    Antes del margen se comprueba que la zona está en España: si no, el
+    usuario recibe «fuera de España» en vez de un error de transformación
+    engañoso (p. ej. lat y lon intercambiadas en EPSG:4258).
     """
     aproximada = Transformer.from_crs(crs, ETRS89, always_xy=True)
     oeste, sur, este, norte = aproximada.transform_bounds(*geometria.bounds)
-    oeste, sur = oeste - MARGEN_AOI_GRADOS, sur - MARGEN_AOI_GRADOS
-    este, norte = este + MARGEN_AOI_GRADOS, norte + MARGEN_AOI_GRADOS
     if not (
         all(math.isfinite(v) for v in (oeste, sur, este, norte))
         and -180 <= oeste <= este <= 180
         and -90 <= sur <= norte <= 90
     ):
         raise FincaInvalida(_mensaje_coordenadas_sin_sentido(crs))
-    return AreaOfInterest(oeste, sur, este, norte)
+    comprobar_en_espana(shapely.box(oeste, sur, este, norte))
+    return AreaOfInterest(
+        oeste - MARGEN_AOI_GRADOS,
+        sur - MARGEN_AOI_GRADOS,
+        este + MARGEN_AOI_GRADOS,
+        norte + MARGEN_AOI_GRADOS,
+    )
 
 
 def transformador_a_etrs89(crs: CRS, aoi: AreaOfInterest) -> Transformer:
@@ -366,3 +374,124 @@ def _traducir_invalidez(explicacion: str) -> str:
 
 def _num(valor: str) -> str:
     return f"{float(valor):.6f}".rstrip("0").rstrip(".")
+
+
+# --- Huso UTM y superficies (commit 4) ----------------------------------------
+
+# Rectángulos lon/lat aproximados de España (D-04). Son una salvaguarda contra
+# CRS equivocados o ejes intercambiados, no un límite administrativo: incluyen
+# también Portugal, Andorra, Gibraltar y algo de mar.
+ZONAS_ESPANA = {
+    "Península, Baleares, Ceuta y Melilla": (-9.40, 35.15, 4.40, 43.85),
+    "Canarias": (-18.20, 27.60, -13.35, 29.50),
+}
+HUSO_MIN, HUSO_MAX = 28, 31
+GEOD_GRS80 = Geod(ellps="GRS80")
+
+
+@dataclass(frozen=True)
+class FincaPreparada:
+    """Finca validada, en ETRS89, con su huso y sus superficies."""
+
+    geometria_etrs89: BaseGeometry  # EPSG:4258, orden (lon, lat)
+    operacion: str
+    precision_m: float | None
+    huso: int
+    area_geodesica_m2: float
+    area_utm_m2: float
+
+    @property
+    def superficie_ha(self) -> float:
+        # Método principal: geodésico (D-03). El UTM queda como comprobación.
+        return self.area_geodesica_m2 / 10_000
+
+    @property
+    def diferencia_utm_geodesica(self) -> float:
+        """Diferencia relativa entre los dos métodos (p. ej. 0.0006 = 0,06 %)."""
+        return (self.area_utm_m2 - self.area_geodesica_m2) / self.area_geodesica_m2
+
+
+def comprobar_en_espana(geometria: BaseGeometry) -> None:
+    """Rechaza la finca si no cae entera dentro de alguna zona de España (lon, lat)."""
+    oeste, sur, este, norte = geometria.bounds
+    for o, s, e, n in ZONAS_ESPANA.values():
+        if o <= oeste and s <= sur and este <= e and norte <= n:
+            return
+    raise FincaInvalida(
+        "La finca queda fuera de España. Compruebe el sistema de coordenadas y que "
+        "las coordenadas no estén cambiadas de orden (longitud y latitud)."
+    )
+
+
+def huso_utm(geometria: BaseGeometry) -> int:
+    """Huso UTM de la finca a partir de la longitud de su centroide (lon, lat).
+
+    huso = floor((lon + 180) / 6) + 1. Se limita a 28–31 (D-04): la parte de
+    El Hierro al oeste de 18°W daría 27, pero en España toda Canarias usa el
+    28 y EPSG:25827 no existe.
+    """
+    comprobar_en_espana(geometria)
+    lon = geometria.centroid.x
+    huso = math.floor((lon + 180) / 6) + 1
+    return min(max(huso, HUSO_MIN), HUSO_MAX)
+
+
+def crs_utm(huso: int) -> CRS:
+    """ETRS89 / UTM del huso indicado (EPSG:25828 a EPSG:25831)."""
+    if not HUSO_MIN <= huso <= HUSO_MAX:
+        raise ValueError(f"Huso {huso} fuera de España ({HUSO_MIN}–{HUSO_MAX}).")
+    return CRS.from_epsg(25800 + huso)
+
+
+def a_utm(geometria: BaseGeometry, huso: int) -> BaseGeometry:
+    """Proyecta una geometría ETRS89 (lon, lat) a ETRS89 / UTM del huso (metros)."""
+    transformador = _transformador_utm(huso)
+    return shapely.transform(geometria, lambda x, y: transformador.transform(x, y), interleaved=False)
+
+
+@lru_cache(maxsize=8)
+def _transformador_utm(huso: int) -> Transformer:
+    return Transformer.from_crs(ETRS89, crs_utm(huso), always_xy=True)
+
+
+def area_utm_m2(geometria: BaseGeometry, huso: int) -> float:
+    """Área en m² proyectando la geometría (lon, lat) a UTM del huso indicado."""
+    return a_utm(geometria, huso).area
+
+
+def area_geodesica_m2(geometria: BaseGeometry) -> float:
+    """Área en m² sobre el elipsoide GRS80 de una geometría (lon, lat).
+
+    Cada anillo se mide por separado: |exterior| − Σ|huecos|. No se usa
+    Geod.geometry_area_perimeter sobre el polígono entero porque depende de la
+    orientación de los anillos: con un hueco orientado igual que el exterior
+    (válido en WKT) lo suma en vez de restarlo.
+    """
+    total = 0.0
+    for poligono in shapely.get_parts(geometria):
+        if poligono.geom_type != "Polygon" or poligono.is_empty:
+            continue
+        total += _area_anillo(poligono.exterior)
+        total -= sum(_area_anillo(hueco) for hueco in poligono.interiors)
+    return total
+
+
+def _area_anillo(anillo) -> float:
+    lon, lat = anillo.xy
+    area, _ = GEOD_GRS80.polygon_area_perimeter(lon, lat)
+    return abs(area)
+
+
+def preparar_finca(wkt: str | None, crs: str | None) -> FincaPreparada:
+    """Valida la finca, la pasa a ETRS89 y calcula huso y superficies (F-12)."""
+    entrada = validar_entrada(wkt, crs)
+    etrs89 = a_etrs89(entrada.geometria, entrada.crs)
+    huso = huso_utm(etrs89.geometria)
+    return FincaPreparada(
+        geometria_etrs89=etrs89.geometria,
+        operacion=etrs89.operacion,
+        precision_m=etrs89.precision_m,
+        huso=huso,
+        area_geodesica_m2=area_geodesica_m2(etrs89.geometria),
+        area_utm_m2=area_utm_m2(etrs89.geometria, huso),
+    )

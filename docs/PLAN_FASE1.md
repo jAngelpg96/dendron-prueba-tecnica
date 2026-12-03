@@ -60,10 +60,10 @@ Convención interna: las geometrías normalizadas van en **ETRS89 geográficas (
 | F-06 | `a_etrs89(geom, crs) -> tuple[geom, str]` | Transforma con `shapely.transform(geom, fn, interleaved=False)` y devuelve también la descripción de la operación usada. Comprueba que no salen coordenadas `inf` (ver H-07). | R-05, R-06 |
 | F-07 | `invertir_ejes(geom) -> geom` | Pasa de (lat, lon) a (lon, lat). La usará `catastro.py` con `gml:posList`. | R-07 |
 | F-08 | `bbox_catastro(geom) -> tuple[float, float, float, float]` | Devuelve `(lat_min, lon_min, lat_max, lon_max)`. | R-07 |
-| F-09 | `huso_utm(geom) -> int` | Aplica la fórmula al centroide y comprueba que la finca está en España (ver D-04). | R-11, R-04 |
+| F-09 | `huso_utm(geom) -> int` | `comprobar_en_espana` (la finca entera dentro de uno de los rectángulos lon/lat de `ZONAS_ESPANA`: península+Baleares+Ceuta+Melilla, o Canarias) y fórmula sobre la longitud del centroide, limitada a 28–31 (D-04). | R-11, R-04 |
 | F-10 | `area_utm_m2(geom, huso) -> float` | Proyecta a `EPSG:258{huso}` y devuelve `area`. | R-09, R-10 |
-| F-11 | `area_geodesica_m2(geom) -> float` | `abs(Geod(ellps="GRS80").geometry_area_perimeter(geom)[0])`. | R-09, R-10 |
-| F-12 | `preparar_finca(wkt, crs) -> FincaPreparada` | Orquesta F-02 → F-03 → F-04 → F-06 → F-09 → F-10/F-11. Reúne **todos** los motivos de rechazo (ver D-06). | R-01…R-11 |
+| F-11 | `area_geodesica_m2(geom) -> float` | Área sobre GRS80 **anillo a anillo**: |exterior| − Σ|huecos| con `Geod.polygon_area_perimeter`. ~~`abs(geometry_area_perimeter(geom))`~~: descartado al implementar, porque depende de la orientación de los anillos y suma los huecos orientados como el exterior (H-13). | R-09, R-10 |
+| F-12 | `preparar_finca(wkt, crs) -> FincaPreparada` | `validar_entrada` (reúne todos los motivos) → `a_etrs89` → `huso_utm` → superficies geodésica (principal, `superficie_ha`) y UTM (comprobación, `diferencia_utm_geodesica`). La comprobación «fuera de España» se hace también en `area_de_interes`, antes de elegir la operación, para no dar un mensaje de transformación engañoso (T-21). | R-01…R-11 |
 | F-13 | `cruzar_parcelas(finca, parcelas) -> list[Cruce]` | Proyecta finca y parcelas a UTM del huso **de la finca** y recorta cada parcela allí. Se queda con la parte poligonal y descarta lo vacío o por debajo del umbral (D-08). Cada intersección se devuelve a `EPSG:4258` y su área se calcula con F-11 (geodésica), igual que la de la finca y la de la parcela entera. Así `ha_dentro`, `pct_finca`, `pct_parcela` y `superficie_ha` salen todos del mismo método (A-1). | R-12, R-13, R-14 |
 
 ---
@@ -88,6 +88,7 @@ Entorno: pyproj 3.8.0, PROJ 9.8.1, shapely 2.2.0, sin rejillas extra y sin red (
 | H-10 | `CRS("EPSG:25827")` | Error: `crs not found` |
 | H-11 | Con la rejilla en `backend/app/proj_data`, primer vértice de Pinarejos con `a_etrs89` (commit 3) | Operación «Inverse of UTM zone 30N + ED50 to ETRS89 (12)», precisión 0,2 m. EPSG:4258 = (−2,086792769, 40,247762854); EPSG:25830 = (577669,183, 4455656,989); desplazamiento 235,420 m; diferencia frente a la Helmert (7) = 0,183 m. `only_best=True` sigue devolviendo una operación múltiple sin descripción. |
 | H-12 | `TransformerGroup` ED50/UTM 31 en Barcelona con la rejilla IGN | `best_available=False` (falta `es_cat_icgc_100800401.tif`); la primera disponible es la (12) |
+| H-13 | `Geod(ellps="GRS80").geometry_area_perimeter` sobre un cuadrado de 0,01° en (−2, 40) con un hueco de 0,004° | Hueco en sentido contrario: 796 403 m² (correcto). Hueco en el mismo sentido que el exterior: 1 099 795 m² (lo suma). Exterior − hueco por separado: 796 403 m² |
 
 > Nota: H-04 (235,49 m) se midió **sin** rejilla, es decir, con la Helmert (7). Con la rejilla (H-11) el desplazamiento es 235,42 m.
 
@@ -141,7 +142,7 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | T-08 | Finca dudosa | La geometría de entrada no cambia, no se devuelve superficie y el código no llama a `buffer`/`make_valid` (en el test, con *monkeypatch* que falla si se llaman) | R-03 |
 | T-09 | Finca dudosa con `crs=None` | `FincaInvalida` con **los dos** motivos (CRS y autointersección) | R-01, R-02 |
 | T-10 | `MultiPolygon` válido | Aceptado; área = suma de las partes | R-15 |
-| T-11 | Polígono con agujero | Aceptado; el área descuenta el agujero | R-09 |
+| T-11 | Polígono con hueco, **parametrizado** con el hueco en sentido contrario y en el mismo sentido que el exterior | Área = exterior − hueco en los dos casos (H-13) | R-09 |
 | T-12 | Polígono en París (`EPSG:4326`) | `FincaInvalida`, «fuera de España» | R-04 |
 | T-13 | Pinarejos ED50 | Desplazamiento frente a tratarlo como 25830 en [230, 240] m (H-04) | R-05 |
 | T-14 | Pinarejos ED50 | Descripción tras transformar contiene `(12)`/`SPED2ETV2` y no contiene `Ballpark` | R-06 |
@@ -276,6 +277,8 @@ EOF
 
 3. **(Revisión del commit 3, detectado por José Ángel)** Elegía la operación como la primera de la lista de PROJ, confiando en que el área de interés la ordenara bien. No era un criterio explícito: sin área de interés la primera es la (10) de Francia (unos 8 m de desvío), y ningún test lo habría detectado (T-14 sigue pasando sin área de interés, porque la (12) también es la primera en ese caso concreto). Corregido con `_elegir_operacion` y T-39 a T-41.
 4. Al probar el criterio de cobertura vi que habría rechazado una finca de Lugo escrita en `EPSG:25830`, porque el ámbito de una conversión UTM es solo el de su huso. Se distingue entre operaciones con y sin cambio de datum.
+5. **(Commit 4, detectado por mí antes de implementarlo)** F-11 del plan (`abs(geometry_area_perimeter)`) era incorrecta: con un hueco orientado igual que el exterior, pyproj lo **suma** (1 099 795 m² en vez de 796 403 m² en la prueba, H-13). Lo vi al probar `Geod` con huecos antes de escribir la función. Ahora se mide anillo a anillo y T-11 cubre las dos orientaciones.
+6. **(Commit 4, detectado por T-21)** Con lat y lon intercambiadas en `EPSG:4258`, la finca se rechazaba con «No hay una transformación precisa desde ETRS89 a ETRS89», un mensaje engañoso: la zona caía en el océano Índico y PROJ no devolvía ninguna operación. Ahora se comprueba «fuera de España» en `area_de_interes`, antes de elegir la operación.
 
 ## 10. Commits previstos tras la aprobación
 
