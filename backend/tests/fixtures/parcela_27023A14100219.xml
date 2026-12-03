@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!--Parcela Catastral de la D.G. del Catastro.-->
+<!--La precisión es la que corresponde nominalmente a la escala de captura de la cartografía-->
+<FeatureCollection xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:cp="http://inspire.ec.europa.eu/schemas/cp/4.0" xmlns:gmd="http://www.isotc211.org/2005/gmd" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://inspire.ec.europa.eu/schemas/cp/4.0 http://inspire.ec.europa.eu/schemas/cp/4.0/CadastralParcels.xsd" xmlns="http://www.opengis.net/wfs/2.0" timeStamp="2026-12-03T17:56:40" numberMatched="1" numberReturned="1">
+  <member>
+    <cp:CadastralParcel gml:id="ES.SDGC.CP.27023A14100219">
+      <cp:areaValue uom="m2">18409</cp:areaValue>
+      <cp:beginLifespanVersion>2014-12-11T00:00:00</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="http://inspire.ec.europa.eu/codelist/VoidReasonValue/Unpopulated"></cp:endLifespanVersion>
+      <cp:geometry>
+        <gml:MultiSurface gml:id="MultiSurface_ES.SDGC.CP.27023A14100219" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+          <gml:surfaceMember>
+            <gml:Surface gml:id="Surface_ES.SDGC.CP.27023A14100219.1" srsName="http://www.opengis.net/def/crs/EPSG/0/4258">
+              <gml:patches>
+                <gml:PolygonPatch>
+                <gml:exterior>
+                    <gml:LinearRing>
+                      <gml:posList srsDimension="2" count="86">42.930699 -7.620378 42.930745 -7.62044 42.930764 -7.620465 42.930775 -7.620478 42.930807 -7.620504 42.93084 -7.620523 42.930878 -7.620531 42.930918 -7.620538 42.930989 -7.620536 42.931 -7.620481 42.931002 -7.620459 42.931002 -7.620424 42.931002 -7.620406 42.930998 -7.620387 42.930976 -7.620326 42.930908 -7.620084 42.930626 -7.619219 42.930566 -7.619039 42.930553 -7.619025 42.930528 -7.618988 42.93049 -7.618915 42.930452 -7.61885 42.930418 -7.618802 42.930394 -7.618766 42.93037 -7.618745 42.930351 -7.618733 42.930328 -7.618723 42.930304 -7.618716 42.930273 -7.618714 42.93025 -7.618719 42.930216 -7.618717 42.930183 -7.61873 42.930152 -7.618749 42.930108 -7.618781 42.930031 -7.618845 42.929996 -7.61888 42.929957 -7.618914 42.929919 -7.618948 42.929874 -7.618982 42.92982 -7.619031 42.929814 -7.619036 42.929763 -7.619075 42.929712 -7.619113 42.929622 -7.619169 42.929463 -7.619249 42.929356 -7.619319 42.929298 -7.619352 42.929251 -7.619379 42.929202 -7.619408 42.929139 -7.619429 42.929083 -7.619441 42.929031 -7.61945 42.928986 -7.619454 42.928936 -7.619449 42.928881 -7.619444 42.928836 -7.619442 42.928918 -7.619577 42.92894 -7.619613 42.929035 -7.61976 42.929171 -7.619987 42.929293 -7.62022 42.929337 -7.620305 42.92936 -7.620349 42.929411 -7.620342 42.929458 -7.620334 42.929512 -7.620317 42.929573 -7.620297 42.929698 -7.620254 42.929739 -7.62023 42.929783 -7.620204 42.929834 -7.620178 42.929873 -7.620156 42.929902 -7.620138 42.929941 -7.620119 42.930102 -7.620115 42.930206 -7.620105 42.930326 -7.620102 42.930369 -7.620113 42.9304 -7.620121 42.930435 -7.620139 42.930461 -7.620152 42.930486 -7.620174 42.930552 -7.62021 42.930616 -7.620282 42.930679 -7.620355 42.930699 -7.620378</gml:posList>
+                    </gml:LinearRing>
+                </gml:exterior>
+                </gml:PolygonPatch>
+              </gml:patches>
+            </gml:Surface>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </cp:geometry>
+      <cp:inspireId>
+        <Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <localId>27023A14100219</localId>
+          <namespace>ES.SDGC.CP</namespace>
+        </Identifier>
+      </cp:inspireId>
+      <cp:label>00219</cp:label>
+      <cp:nationalCadastralReference>27023A14100219</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <gml:Point gml:id="ReferencePoint_ES.SDGC.CP.27023A14100219" srsName="http://www.opengis.net/def/crs/EPSG/0/4258"> 
+          <gml:pos>42.930012 -7.619649</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+    </cp:CadastralParcel>
+  </member>
+</FeatureCollection>

@@ -119,6 +119,8 @@ README.md  RESULTADOS.md  resultados.json  AI_LOG.md
 - Commits pequeños, uno por avance lógico, con **Conventional Commits** en español o inglés, pero siempre igual (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`).
 - No hacer commit de código que rompa los tests.
 - No reescribir el historial (`push --force`, `rebase` de lo ya subido).
+- No añadas "Co-Authored-By" ni otras firmas a los mensajes de commit. El uso de IA se documenta en AI_LOG.md.
+- No hagas commits por tu cuenta, los hago yo.
 
 ## Documentación
 - `README.md`: cómo arrancarlo paso a paso (Docker Compose), decisiones y por qué, limitaciones y qué haría con más tiempo. Si algo no funciona, decirlo.
@@ -128,7 +130,3 @@ README.md  RESULTADOS.md  resultados.json  AI_LOG.md
 
 ## Tiempo
 Si se llega a 6 h, parar y contar en el README qué ha faltado y cómo se haría. Los opcionales (análisis en segundo plano, Red Natura 2000, CI) solo si sobra tiempo; CI con GitHub Actions es el más barato.
-
-
-## Commits
-No hagas commits por tu cuenta, los hago yo.
