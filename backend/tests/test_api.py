@@ -33,6 +33,7 @@ CLAVES_CAPA = {"capa", "estado", "motivo"}
 def _sin_variables(monkeypatch):
     monkeypatch.delenv("CATASTRO_WFS_URL", raising=False)
     monkeypatch.delenv("CATASTRO_TIMEOUT_S", raising=False)
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
 
 
 @pytest.fixture
@@ -247,3 +248,41 @@ def test_error_inesperado_da_500_sin_trazas(cliente, respx_mock, monkeypatch):
     r = cliente.post("/fincas", json=PINAREJOS)
     assert r.status_code == 500
     assert r.json() == {"detail": api.MENSAJE_ERROR_INTERNO}
+
+
+# --- CORS (el frontend llama a la API desde otro origen) ----------------------
+
+
+def _preflight(cliente, origen):
+    return cliente.options(
+        "/fincas",
+        headers={
+            "Origin": origen,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+
+def test_cors_permite_el_frontend_por_defecto(cliente):
+    for origen in ("http://localhost:5173", "http://localhost:8080"):
+        respuesta = _preflight(cliente, origen)
+        assert respuesta.status_code == 200
+        assert respuesta.headers["access-control-allow-origin"] == origen
+    assert cliente.get("/fincas", headers={"Origin": "http://localhost:8080"}).headers[
+        "access-control-allow-origin"
+    ] == "http://localhost:8080"
+
+
+def test_cors_rechaza_otros_origenes(cliente):
+    respuesta = _preflight(cliente, "http://otro-sitio.example")
+    assert "access-control-allow-origin" not in respuesta.headers
+
+
+def test_cors_origins_configurable(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "https://fincas.example/ , http://localhost:3000")
+    cliente = TestClient(crear_app(RepositorioMemoria()))
+    assert _preflight(cliente, "https://fincas.example").headers[
+        "access-control-allow-origin"
+    ] == "https://fincas.example"
+    assert "access-control-allow-origin" not in _preflight(cliente, "http://localhost:5173").headers

@@ -21,11 +21,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from http import HTTPStatus
 
 import shapely
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from shapely.geometry.base import BaseGeometry
@@ -137,6 +139,19 @@ def _mensaje_validacion(errores: list[dict]) -> str:
     return " ".join(mensajes) or "Los datos enviados no son correctos."
 
 
+# Orígenes del frontend que pueden llamar a la API desde el navegador: el de
+# desarrollo (Vite, 5173) y el de Docker Compose (8080). CORS_ORIGINS los
+# sustituye por una lista separada por comas.
+ORIGENES_POR_DEFECTO = (
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080"
+)
+
+
+def origenes_cors() -> list[str]:
+    valor = os.environ.get("CORS_ORIGINS") or ORIGENES_POR_DEFECTO
+    return [o.strip().rstrip("/") for o in valor.split(",") if o.strip()]
+
+
 def _detalle(status: int, mensaje: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": mensaje})
 
@@ -147,6 +162,12 @@ def _detalle(status: int, mensaje: str) -> JSONResponse:
 def crear_app(repositorio: RepositorioFincas | None = None) -> FastAPI:
     repo: RepositorioFincas = repositorio if repositorio is not None else RepositorioMemoria()
     app = FastAPI(title="Fincas y Catastro")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origenes_cors(),
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
 
     @app.exception_handler(RequestValidationError)
     async def _validacion(_: Request, error: RequestValidationError) -> JSONResponse:

@@ -4,8 +4,9 @@ Los de PostgreSQL solo se ejecutan con TEST_DATABASE_URL, que debe apuntar a
 una base de datos DESECHABLE: cada test vacía la tabla fincas. Por ejemplo, con
 los contenedores levantados:
 
+    docker compose -f docker-compose.yml -f docker-compose.db-local.yml up -d
     docker compose exec db createdb -U fincas fincas_test
-    TEST_DATABASE_URL=postgresql://fincas:fincas@127.0.0.1:5432/fincas_test pytest
+    TEST_DATABASE_URL=postgresql://fincas:fincas@127.0.0.1:55432/fincas_test pytest
 
 Use 127.0.0.1 y no «localhost»: en Windows, «localhost» se resuelve primero a ::1
 y el contenedor solo escucha en IPv4 (la conexión se queda esperando).

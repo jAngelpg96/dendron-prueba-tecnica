@@ -1,0 +1,69 @@
+import type { Finca } from "../api";
+import { formatoHa, formatoPct, TEXTO_ESTADO } from "../formato";
+import { COLORES, MapaFinca } from "./MapaFinca";
+
+export function DetalleFinca({ finca }: { finca: Finca }) {
+  const catastro = finca.capas.find((c) => c.capa === "catastro");
+  const sumaHa = finca.parcelas.reduce((s, p) => s + p.ha_dentro, 0);
+  const sumaPct = finca.parcelas.reduce((s, p) => s + p.pct_finca, 0);
+
+  return (
+    <section className="tarjeta detalle">
+      <h2>{finca.nombre}</h2>
+      <p>
+        Superficie: <strong>{formatoHa(finca.superficie_ha)}</strong>
+        {finca.crs && <span className="tenue"> · coordenadas recibidas en {finca.crs}</span>}
+      </p>
+
+      {catastro && (
+        <div className={`capa capa-${catastro.estado}`} role="status">
+          <strong>Catastro: {TEXTO_ESTADO[catastro.estado]}.</strong>
+          {catastro.motivo && <span> {catastro.motivo}</span>}
+        </div>
+      )}
+
+      <MapaFinca finca={finca} />
+
+      {finca.parcelas.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>Referencia catastral</th>
+              <th>Superficie dentro</th>
+              <th title="Parte común / superficie de la finca">% de la finca</th>
+              <th title="Parte común / superficie de la parcela entera">% de la parcela</th>
+            </tr>
+          </thead>
+          <tbody>
+            {finca.parcelas.map((p, i) => (
+              <tr key={p.refcat}>
+                <td>
+                  <span className="muestra" style={{ background: COLORES[i % COLORES.length] }} />
+                  {p.refcat}
+                </td>
+                <td>{formatoHa(p.ha_dentro)}</td>
+                <td>{formatoPct(p.pct_finca)}</td>
+                <td>{formatoPct(p.pct_parcela)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Total</td>
+              <td>{formatoHa(sumaHa)}</td>
+              <td>{formatoPct(sumaPct)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      )}
+      {finca.parcelas.length > 0 && (
+        <p className="tenue nota">
+          Los totales deben coincidir con la superficie de la finca y con el 100 %; pueden
+          diferir en la última cifra porque cada fila está redondeada. «% de la parcela» indica qué parte de cada parcela queda dentro de la
+          finca y no tiene por qué sumar 100 %.
+        </p>
+      )}
+    </section>
+  );
+}
