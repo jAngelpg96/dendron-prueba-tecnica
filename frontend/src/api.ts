@@ -11,6 +11,9 @@ export interface Capa {
   estado: EstadoCapa;
   motivo: string | null;
   detalle?: string | null;
+  // Solo si es fallida: "servicio" (el Catastro no respondió bien) o "analisis"
+  // (respondió, pero el cruce con la finca no se pudo completar).
+  origen?: "servicio" | "analisis" | null;
 }
 
 export interface Parcela {

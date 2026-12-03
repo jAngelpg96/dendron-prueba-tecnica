@@ -447,16 +447,24 @@ class ResultadoCapa:
     - ``motivo``: para el usuario, en lenguaje llano; None si el estado es ok.
     - ``detalle``: técnico (código HTTP, texto del ExceptionReport, error de
       lectura), para el log y como campo extra de la API (D2-05).
+    - ``origen``: solo si es fallida, de dónde viene el fallo. ORIGEN_SERVICIO si
+      el Catastro no ha respondido bien; ORIGEN_ANALISIS si ha respondido, pero
+      el cruce con la finca no se ha podido completar (analisis.py).
     """
 
     estado: str
     motivo: str | None = None
     parcelas: tuple[ParcelaCatastro, ...] = ()
     detalle: str | None = None
+    origen: str | None = None
+
+
+ORIGEN_SERVICIO = "servicio"
+ORIGEN_ANALISIS = "analisis"
 
 
 def _fallida(motivo: str, detalle: str | None) -> ResultadoCapa:
-    return ResultadoCapa(FALLIDA, motivo, (), detalle)
+    return ResultadoCapa(FALLIDA, motivo, (), detalle, ORIGEN_SERVICIO)
 
 
 def _nombre_local(elemento: etree._Element) -> str:

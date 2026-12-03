@@ -69,7 +69,7 @@ def test_post_pinarejos_cumple_el_contrato(cliente, respx_mock):
     assert finca["nombre"] == "Los Pinarejos"
     assert all(CLAVES_PARCELA <= set(p) for p in finca["parcelas"])
     assert finca["capas"] == [
-        {"capa": "catastro", "estado": "ok", "motivo": None, "detalle": "19 parcelas"}
+        {"capa": "catastro", "estado": "ok", "motivo": None, "detalle": "19 parcelas", "origen": None}
     ]
 
 
@@ -217,6 +217,7 @@ def test_fallo_del_catastro_guarda_la_finca_con_capa_fallida(cliente, respx_mock
     (capa,) = finca["capas"]
     assert capa["capa"] == "catastro" and capa["estado"] == "fallida"
     assert isinstance(capa["motivo"], str) and capa["motivo"]
+    assert capa["origen"] == "servicio"
     assert cliente.get(f"/fincas/{finca['id']}").json() == finca
 
 

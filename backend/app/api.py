@@ -14,7 +14,8 @@ Si el Catastro falla, la finca se guarda igualmente (201) con la capa
 
 Campos añadidos al contrato (se pueden añadir, nunca quitar ni renombrar):
 crs, huso, transformacion, sin_cubrir_ha, geojson (finca en lon/lat), geojson
-de cada parcela (la parte recortada, en lon/lat) y detalle (técnico) en la capa.
+de cada parcela (la parte recortada, en lon/lat), y detalle (técnico) y origen
+(si es fallida: "servicio" u "analisis") en la capa.
 """
 
 from __future__ import annotations
@@ -94,6 +95,7 @@ def construir_finca(entrada: FincaEntrada) -> Finca:
                 "estado": capa.estado,
                 "motivo": capa.motivo,
                 "detalle": capa.detalle,
+                "origen": capa.origen,
             }
         ],
         "crs": entrada.crs.strip(),

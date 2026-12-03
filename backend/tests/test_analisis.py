@@ -9,7 +9,15 @@ from shapely.errors import GEOSException
 
 import app.analisis as analisis
 from app.analisis import analizar_catastro
-from app.catastro import FALLIDA, OK, URL_CATASTRO_POR_DEFECTO, VACIO, interpretar_respuesta
+from app.catastro import (
+    FALLIDA,
+    OK,
+    ORIGEN_ANALISIS,
+    ORIGEN_SERVICIO,
+    URL_CATASTRO_POR_DEFECTO,
+    VACIO,
+    interpretar_respuesta,
+)
 from app.geo import ParcelaInvalida, preparar_finca
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -22,6 +30,10 @@ PINAREJOS_WKT = (
 # Fincas en lon/lat sobre las parcelas reales de extracto_casos_especiales.xml.
 # Toca 7341002WK7574S (no válida: «Ring Self-intersection»):
 FINCA_SOBRE_NO_VALIDA = shapely.box(-2.0932, 40.2315, -2.0918, 40.2326)
+# Toca solo 7445401WK7574N (no válida, resto degenerado de ~2 m con areaValue 0):
+FINCA_SOBRE_AREA_CERO = shapely.box(-2.0900, 40.2378, -2.0893, 40.2385)
+# Toca las dos no válidas: 7341002WK7574S (areaValue 2567) y 7445401WK7574N (0):
+FINCA_SOBRE_LAS_DOS = shapely.box(-2.0932, 40.2315, -2.0893, 40.2385)
 # Dentro de 16172A01000179 (válida, con hueco), lejos de las dos no válidas:
 FINCA_LEJOS = shapely.box(-2.0600, 40.2745, -2.0580, 40.2760)
 
@@ -50,6 +62,39 @@ def test_t2_17_parcela_no_valida_que_toca_la_finca_da_fallida(respx_mock):
     assert "7445401WK7574N" not in capa.motivo  # esa no toca esta finca
     assert "Self-intersection" in capa.detalle
     assert "Self-intersection" not in capa.motivo  # el motivo es para el usuario
+    assert capa.origen == ORIGEN_ANALISIS  # el Catastro respondió; falla el análisis
+
+
+def test_t2_17b_parcela_no_valida_con_area_cero_que_toca_se_ignora(respx_mock):
+    _responder(respx_mock, "extracto_casos_especiales.xml")
+    assert FINCA_SOBRE_AREA_CERO.intersects(_parcela("7445401WK7574N").geometria)
+    capa, cruce = analizar_catastro(FINCA_SOBRE_AREA_CERO)
+    assert capa.estado == OK
+    assert capa.origen is None
+    assert "con superficie 0 en el Catastro (tocan la finca): 7445401WK7574N" in capa.detalle
+    assert "7445401WK7574N" not in (capa.motivo or "")
+    assert cruce is not None
+    assert all(c.refcat != "7445401WK7574N" for c in cruce.cruces)
+
+
+def test_t2_17c_con_area_mayor_que_cero_sigue_fallida_aunque_haya_otra_con_cero(respx_mock):
+    _responder(respx_mock, "extracto_casos_especiales.xml")
+    capa, cruce = analizar_catastro(FINCA_SOBRE_LAS_DOS)
+    assert capa.estado == FALLIDA
+    assert cruce is None
+    assert capa.origen == ORIGEN_ANALISIS
+    assert "7341002WK7574S" in capa.motivo
+    assert "7445401WK7574N" not in capa.motivo
+
+
+def _parcela(refcat):
+    from app.catastro import leer_xml, parsear_parcelas
+
+    cuerpo = (FIXTURES / "extracto_casos_especiales.xml").read_bytes()
+    (parcela,) = [p for p in parsear_parcelas(leer_xml(cuerpo)) if p.refcat == refcat]
+    assert parcela.area_catastro_m2 == (0 if refcat == "7445401WK7574N" else 2567)
+    assert not parcela.valida
+    return parcela
 
 
 def test_t2_18_parcela_no_valida_que_no_toca_se_ignora(respx_mock):
@@ -98,6 +143,7 @@ def test_t2_19_error_en_el_cruce_da_fallida_sin_lanzar(respx_mock, monkeypatch, 
     assert cruce is None
     assert type(error).__name__ in capa.detalle
     assert "Exception" not in capa.motivo
+    assert capa.origen == ORIGEN_ANALISIS
 
 
 # --- T2-20: Pinarejos --------------------------------------------------------
@@ -133,6 +179,8 @@ def test_capa_vacia_o_fallida_no_cruza(respx_mock, monkeypatch, fichero, kwargs,
     capa, cruce = analizar_catastro(FINCA_LEJOS)
     assert capa.estado == estado
     assert cruce is None
+    # Un fallo del servicio se distingue de uno del análisis.
+    assert capa.origen == (ORIGEN_SERVICIO if estado == FALLIDA else None)
 
 
 def test_ok_sin_ninguna_parcela_dentro_lo_explica_en_el_motivo(respx_mock):
