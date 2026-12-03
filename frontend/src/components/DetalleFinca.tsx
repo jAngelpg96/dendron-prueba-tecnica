@@ -1,4 +1,5 @@
 import type { Finca } from "../api";
+import { explicarDetalle } from "../detalle";
 import { formatoHa, formatoPct, tituloCapa } from "../formato";
 import { COLORES, MapaFinca } from "./MapaFinca";
 
@@ -19,6 +20,16 @@ export function DetalleFinca({ finca }: { finca: Finca }) {
         <div className={`capa capa-${catastro.estado}`} role="status">
           <strong>Catastro: {tituloCapa(catastro)}.</strong>
           {catastro.motivo && <span> {catastro.motivo}</span>}
+          {catastro.detalle && (
+            <details className="detalles-tecnicos">
+              <summary>Ver detalles técnicos</summary>
+              <ul>
+                {explicarDetalle(catastro.detalle).map((frase) => (
+                  <li key={frase}>{frase}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       )}
 

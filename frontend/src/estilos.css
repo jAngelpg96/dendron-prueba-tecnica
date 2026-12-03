@@ -47,3 +47,6 @@ th:first-child, td:first-child { text-align: left; }
 tfoot td { font-weight: 700; border-bottom: none; }
 .muestra { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; margin-right: 0.4rem; vertical-align: -1px; }
 .nota { font-size: 0.85rem; margin-top: 0.6rem; }
+.detalles-tecnicos { margin-top: 0.4rem; font-size: 0.85rem; }
+.detalles-tecnicos summary { cursor: pointer; color: #5f6660; }
+.detalles-tecnicos ul { margin: 0.3rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; color: #3d433e; }
