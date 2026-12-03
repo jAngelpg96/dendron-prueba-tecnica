@@ -86,13 +86,22 @@ Entorno: pyproj 3.8.0, PROJ 9.8.1, shapely 2.2.0, sin rejillas extra y sin red (
 | H-08 | `EPSG:23028` (ED50 huso 28, Tenerife) → 4258 | Solo existe la Ballpark. Con `allow_ballpark=False`, `from_crs` lanza una excepción («Error creating Transformer from CRS.») |
 | H-09 | Finca dudosa en shapely | `is_valid=False`, `explain_validity="Self-intersection[578150 4456150]"`, `area=0.0` |
 | H-10 | `CRS("EPSG:25827")` | Error: `crs not found` |
+| H-11 | Con la rejilla en `backend/app/proj_data`, primer vértice de Pinarejos con `a_etrs89` (commit 3) | Operación «Inverse of UTM zone 30N + ED50 to ETRS89 (12)», precisión 0,2 m. EPSG:4258 = (−2,086792769, 40,247762854); EPSG:25830 = (577669,183, 4455656,989); desplazamiento 235,420 m; diferencia frente a la Helmert (7) = 0,183 m. `only_best=True` sigue devolviendo una operación múltiple sin descripción. |
+| H-12 | `TransformerGroup` ED50/UTM 31 en Barcelona con la rejilla IGN | `best_available=False` (falta `es_cat_icgc_100800401.tif`); la primera disponible es la (12) |
+
+> Nota: H-04 (235,49 m) se midió **sin** rejilla, es decir, con la Helmert (7). Con la rejilla (H-11) el desplazamiento es 235,42 m.
 
 ### 3.2 Propuesta
 
 - Usar la **operación EPSG «ED50 to ETRS89 (12)»**: rejilla oficial del IGN `es_ign_SPED2ETV2.tif`, precisión 0,2 m, ámbito España peninsular, Baleares, Ceuta y Melilla.
-- `Transformer.from_crs(src, "EPSG:4258", always_xy=True, allow_ballpark=False, only_best=True, area_of_interest=<bbox de la finca>)`.
-- Como `only_best=True` **no lanza error** (H-07), F-06 comprueba que todas las coordenadas son finitas. Si no lo son, lanza un error explícito («falta la rejilla oficial del IGN»).
+- ~~`Transformer.from_crs(..., only_best=True)`~~ **Cambiado al implementar (commit 3):** incluso con la rejilla, `only_best=True` devuelve una operación múltiple cuya descripción sigue siendo «unavailable until proj_trans is called» (H-11), así que no se sabría qué operación se ha aplicado. Lo implementado es:
+  - `TransformerGroup(src, "EPSG:4258", always_xy=True, allow_ballpark=False, area_of_interest=<bbox de la finca>)`, y se usa la **primera operación disponible** (la mejor para esa zona), cuya descripción es concreta.
+  - Si alguna operación necesita `es_ign_SPED2ETV2.tif` y no está disponible, se lanza `RejillaNoDisponible`, en vez de bajar a Helmert sin avisar.
+  - No se usa `best_available` como criterio: en Barcelona es `False` porque falta la rejilla del ICGC (14), de 0,05 m, aunque la (12) del IGN sí está (H-12).
+  - Si no hay ninguna operación que no sea «Ballpark» → `FincaInvalida` (p. ej. ED50 en Canarias, H-08).
+  - Además se comprueba que las coordenadas resultantes son finitas (H-07) y se vuelve a validar la geometría tras transformar (Q-03).
 - Se guarda la descripción de la operación usada para la Parte A y la API.
+- **Limitación:** en Cataluña existe una rejilla del ICGC más precisa (0,05 m) que no se incluye; allí se usa la del IGN (0,2 m).
 
 ### 3.3 Cómo se comprueba que es la buena y no la de por defecto
 
@@ -142,6 +151,9 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | T-32 | Parcelas con un hueco entre ellas | `sum(pct_finca) < 100`, y el hueco se detecta y se informa | R-14 |
 | T-34 | Parcelas sintéticas que cubren **toda** la finca (Pinarejos) sin huecos ni solapes | Sin redondear: `abs(sum(ha_dentro) - superficie_ha) < 1e-6` y `abs(sum(pct_finca) - 100) < 1e-6` (A-1) | R-13, R-14 |
 | T-35 | Fichero de rejilla en el repo | `backend/app/proj_data/es_ign_SPED2ETV2.tif` existe y su SHA-256 es `61896f5d…835961` (§11). Falla si falta o si es otro fichero (A-3) | R-06 |
+| T-36 | Pinarejos declarado en `EPSG:25830` | No pasa por la rejilla: operación «Inverse of UTM zone 30N»; ida y vuelta < 1e-6 m (pedido en la revisión del commit 3) | R-15 |
+| T-37 | Cuadrado en Cuenca en `EPSG:4326` | No pasa por la rejilla: operación «ETRS89 to WGS 84 (1)», nula; coordenadas iguales (pedido en la revisión del commit 3) | R-15 |
+| T-38 | Coordenadas UTM declaradas como `EPSG:4258` | `FincaInvalida`: «las coordenadas no tienen sentido…» | R-04 |
 
 ### Matriz requisito → test
 
@@ -150,7 +162,7 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | R-01 | T-01, T-09 |
 | R-02 | T-07, T-09 |
 | R-03 | T-08 |
-| R-04 | T-02, T-04, T-12 |
+| R-04 | T-02, T-04, T-12, T-38 |
 | R-05 | T-13, T-27 |
 | R-06 | T-14, T-15, T-16, T-17, T-35 |
 | R-07 | T-18, T-19, T-21 |
@@ -161,7 +173,7 @@ Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados 
 | R-12 | T-28, T-29 |
 | R-13 | T-30, T-31, T-34 |
 | R-14 | T-30, T-32, T-34 |
-| R-15 | T-10 |
+| R-15 | T-10, T-36, T-37 |
 | R-16 | T-18, T-19, T-21; todos sin red |
 
 > Huecos aceptados al quitar tests (A-4): D-04 (El Hierro) y D-07 (coordenadas Z) se implementan según la recomendación de §5, pero **no tienen test**. El caso de CRS geocéntrico (antes T-03) tampoco.

@@ -1,11 +1,25 @@
 """Tests de backend/app/geo.py. Los identificadores T-xx son los de docs/PLAN_FASE1.md."""
 
+import math
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 import shapely
 import shapely.validation
+from pyproj import Transformer
+from pyproj.transformer import TransformerGroup
 from shapely.geometry.base import BaseGeometry
 
-from app.geo import FincaInvalida, parse_crs, parse_wkt, validar_entrada, validar_geometria
+from app.geo import (
+    FincaInvalida,
+    a_etrs89,
+    parse_crs,
+    parse_wkt,
+    validar_entrada,
+    validar_geometria,
+)
 
 PINAREJOS_WKT = (
     "POLYGON ((577778.48 4455865.50, 578228.48 4455865.50, 578228.48 4456065.50, "
@@ -119,3 +133,113 @@ def test_t09_finca_dudosa_sin_crs_da_los_dos_motivos():
     assert len(motivos) == 2
     assert motivos[0].startswith("Falta el sistema de coordenadas")
     assert "se cruza consigo mismo" in motivos[1]
+
+
+# --- T-13 a T-18: transformación a ETRS89 ----------------------------------
+
+VERTICE_PINAREJOS = (577778.48, 4455865.50)  # primer vértice, en ED50 / UTM 30
+ETRS89_A_UTM30 = Transformer.from_crs("EPSG:4258", "EPSG:25830", always_xy=True)
+
+
+def _pinarejos_etrs89():
+    entrada = validar_entrada(PINAREJOS_WKT, "EPSG:23030")
+    return a_etrs89(entrada.geometria, entrada.crs)
+
+
+def _primer_vertice(geometria):
+    return tuple(shapely.get_coordinates(geometria)[0])
+
+
+def test_t13_pinarejos_se_desplaza_unos_235_m_al_pasar_a_etrs89():
+    lon, lat = _primer_vertice(_pinarejos_etrs89().geometria)
+    x, y = ETRS89_A_UTM30.transform(lon, lat)
+    desplazamiento = math.hypot(x - VERTICE_PINAREJOS[0], y - VERTICE_PINAREJOS[1])
+    assert 230 < desplazamiento < 240
+
+
+def test_t14_se_usa_la_rejilla_del_ign_y_nunca_la_ballpark():
+    resultado = _pinarejos_etrs89()
+    assert "ED50 to ETRS89 (12)" in resultado.operacion
+    assert "Ballpark" not in resultado.operacion
+    assert resultado.precision_m == 0.2
+
+
+def test_t15_rejilla_y_helmert_7_difieren_menos_de_2_m():
+    lon, lat = _primer_vertice(_pinarejos_etrs89().geometria)
+    helmert_7 = next(
+        t
+        for t in TransformerGroup("EPSG:23030", "EPSG:4258", always_xy=True).transformers
+        if "ED50 to ETRS89 (7)" in t.description
+    )
+    lon_h, lat_h = helmert_7.transform(*VERTICE_PINAREJOS)
+    x, y = ETRS89_A_UTM30.transform(lon, lat)
+    x_h, y_h = ETRS89_A_UTM30.transform(lon_h, lat_h)
+    assert 0 < math.hypot(x - x_h, y - y_h) < 2
+
+
+def test_t16_sin_la_rejilla_falla_en_vez_de_usar_otra_peor():
+    # En otro proceso, para que PROJ no tenga ya cargada la rejilla: se anula
+    # append_data_dir antes de importar app.geo y se transforma Pinarejos.
+    codigo = (
+        "import pyproj.datadir\n"
+        "pyproj.datadir.append_data_dir = lambda *a, **k: None\n"
+        "from app.geo import RejillaNoDisponible, a_etrs89, validar_entrada\n"
+        f"e = validar_entrada({PINAREJOS_WKT!r}, 'EPSG:23030')\n"
+        "try:\n"
+        "    a_etrs89(e.geometria, e.crs)\n"
+        "except RejillaNoDisponible:\n"
+        "    print('REJILLA_NO_DISPONIBLE')\n"
+        "else:\n"
+        "    print('TRANSFORMADO_SIN_REJILLA')\n"
+    )
+    backend = Path(__file__).resolve().parents[1]
+    salida = subprocess.run(
+        [sys.executable, "-c", codigo], cwd=backend, capture_output=True, text=True, check=True
+    )
+    assert salida.stdout.strip() == "REJILLA_NO_DISPONIBLE"
+
+
+def test_t17_ed50_en_canarias_se_rechaza_porque_no_hay_transformacion_precisa():
+    # Cuadrado de 100 m en Tenerife, en ED50 / UTM 28 (EPSG:23028).
+    wkt = "POLYGON ((370000 3140000, 370100 3140000, 370100 3140100, 370000 3140100, 370000 3140000))"
+    entrada = validar_entrada(wkt, "EPSG:23028")
+    with pytest.raises(FincaInvalida) as error:
+        a_etrs89(entrada.geometria, entrada.crs)
+    assert "No hay una transformación precisa" in str(error.value)
+
+
+def test_t18_el_resultado_es_lon_lat_y_no_lat_lon():
+    # Si se intercambiaran los ejes, x valdría ~40,2 e y ~-2,1.
+    lon, lat = _primer_vertice(_pinarejos_etrs89().geometria)
+    assert lon == pytest.approx(-2.0868, abs=1e-3)
+    assert lat == pytest.approx(40.2478, abs=1e-3)
+
+
+def test_t36_finca_en_etrs89_utm_30_no_pasa_por_la_rejilla():
+    entrada = validar_entrada(PINAREJOS_WKT, "EPSG:25830")
+    resultado = a_etrs89(entrada.geometria, entrada.crs)
+    assert "ED50" not in resultado.operacion
+    assert "SPED2ETV2" not in resultado.operacion
+    assert resultado.operacion.startswith("Inverse of UTM zone 30N")
+    # Ida y vuelta: sin cambio de datum, el vértice vuelve al mismo sitio.
+    x, y = ETRS89_A_UTM30.transform(*_primer_vertice(resultado.geometria))
+    assert math.hypot(x - VERTICE_PINAREJOS[0], y - VERTICE_PINAREJOS[1]) < 1e-6
+
+
+def test_t37_finca_en_wgs84_no_pasa_por_la_rejilla():
+    wkt = "POLYGON ((-2.087 40.247, -2.082 40.247, -2.082 40.250, -2.087 40.250, -2.087 40.247))"
+    entrada = validar_entrada(wkt, "EPSG:4326")
+    resultado = a_etrs89(entrada.geometria, entrada.crs)
+    assert "ETRS89 to WGS 84 (1)" in resultado.operacion
+    assert "ED50" not in resultado.operacion
+    # Esa operación es nula: las coordenadas no cambian.
+    assert resultado.geometria.equals_exact(entrada.geometria, tolerance=1e-12)
+
+
+def test_t38_coordenadas_sin_sentido_para_el_crs_se_rechazan():
+    # Coordenadas UTM declaradas como grados: latitud imposible.
+    entrada = validar_entrada(PINAREJOS_WKT, "EPSG:4258")
+    with pytest.raises(FincaInvalida) as error:
+        a_etrs89(entrada.geometria, entrada.crs)
+    assert "no tienen sentido" in str(error.value)
+

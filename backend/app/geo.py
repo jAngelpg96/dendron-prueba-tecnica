@@ -9,15 +9,31 @@ Reglas que sigue este módulo (ver docs/PLAN_FASE1.md):
 
 from __future__ import annotations
 
+import math
 import re
+import warnings
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
+import numpy as np
+import pyproj
 import shapely
-from pyproj import CRS
+from pyproj import CRS, Transformer
+from pyproj.aoi import AreaOfInterest
 from pyproj.exceptions import CRSError
+from pyproj.transformer import TransformerGroup
 from shapely.errors import GEOSException
 from shapely.geometry.base import BaseGeometry
 from shapely.validation import explain_validity
+
+# Rejilla oficial ED50 → ETRS89 del IGN, versionada en el repositorio (ver
+# app/proj_data/README.md). Se añade a las rutas de datos de PROJ al importar.
+DIR_REJILLAS = Path(__file__).resolve().parent / "proj_data"
+REJILLA_IGN = "es_ign_SPED2ETV2.tif"
+pyproj.datadir.append_data_dir(str(DIR_REJILLAS))
+
+ETRS89 = CRS.from_epsg(4258)
 
 TIPOS_POLIGONALES = ("Polygon", "MultiPolygon")
 
@@ -53,6 +69,19 @@ class FincaInvalida(ValueError):
     def __init__(self, motivos: list[str] | str):
         self.motivos = [motivos] if isinstance(motivos, str) else list(motivos)
         super().__init__("; ".join(self.motivos))
+
+
+class RejillaNoDisponible(RuntimeError):
+    """Falta la rejilla del IGN: es un fallo de instalación, no de la finca."""
+
+
+@dataclass(frozen=True)
+class GeometriaEtrs89:
+    """Geometría en ETRS89 geográficas (EPSG:4258), con orden (lon, lat)."""
+
+    geometria: BaseGeometry
+    operacion: str
+    precision_m: float | None
 
 
 @dataclass(frozen=True)
@@ -142,6 +171,99 @@ def validar_entrada(wkt: str | None, crs: str | None) -> EntradaValidada:
         raise FincaInvalida(motivos)
     assert crs_validado is not None and geometria is not None
     return EntradaValidada(geometria=geometria, crs=crs_validado)
+
+
+def area_de_interes(geometria: BaseGeometry, crs: CRS) -> AreaOfInterest:
+    """Rectángulo en lon/lat que ocupa la finca, para que PROJ elija la operación.
+
+    Se calcula con la transformación por defecto (puede ser aproximada); solo
+    sirve para acotar la zona, nunca para el resultado.
+    """
+    aproximada = Transformer.from_crs(crs, ETRS89, always_xy=True)
+    oeste, sur, este, norte = aproximada.transform_bounds(*geometria.bounds)
+    if not (
+        all(math.isfinite(v) for v in (oeste, sur, este, norte))
+        and -180 <= oeste <= este <= 180
+        and -90 <= sur <= norte <= 90
+    ):
+        raise FincaInvalida(_mensaje_coordenadas_sin_sentido(crs))
+    return AreaOfInterest(oeste, sur, este, norte)
+
+
+def transformador_a_etrs89(crs: CRS, aoi: AreaOfInterest) -> Transformer:
+    """Elige la operación más precisa hacia ETRS89 (EPSG:4258), con orden (lon, lat).
+
+    - Nunca usa la «Ballpark» (desplazamiento aproximado, >100 m de error).
+    - Si alguna operación necesita la rejilla del IGN y no está, lanza
+      RejillaNoDisponible en vez de usar otra peor sin avisar.
+    - Se usa una operación concreta (no la múltiple de Transformer.from_crs),
+      para saber exactamente cuál se ha aplicado.
+    """
+    # Se redondea la zona hacia fuera para aprovechar la caché.
+    return _transformador(
+        crs.to_wkt(),
+        math.floor(aoi.west_lon_degree * 100) / 100,
+        math.floor(aoi.south_lat_degree * 100) / 100,
+        math.ceil(aoi.east_lon_degree * 100) / 100,
+        math.ceil(aoi.north_lat_degree * 100) / 100,
+    )
+
+
+@lru_cache(maxsize=256)
+def _transformador(crs_wkt: str, oeste: float, sur: float, este: float, norte: float) -> Transformer:
+    crs = CRS.from_wkt(crs_wkt)
+    with warnings.catch_warnings():
+        # pyproj avisa si falta una rejilla mejor; lo tratamos nosotros debajo.
+        warnings.simplefilter("ignore", UserWarning)
+        grupo = TransformerGroup(
+            crs,
+            ETRS89,
+            always_xy=True,
+            area_of_interest=AreaOfInterest(oeste, sur, este, norte),
+            allow_ballpark=False,
+        )
+    falta_rejilla_ign = any(
+        rejilla.short_name == REJILLA_IGN and not rejilla.available
+        for operacion in grupo.unavailable_operations
+        for rejilla in operacion.grids
+    )
+    if falta_rejilla_ign:
+        raise RejillaNoDisponible(
+            f"No se encuentra la rejilla oficial del IGN ({REJILLA_IGN}) en {DIR_REJILLAS}. "
+            "Sin ella la transformación desde ED50 sería menos precisa."
+        )
+    elegidas = [t for t in grupo.transformers if "Ballpark" not in t.description]
+    if not elegidas:
+        raise FincaInvalida(
+            f"No hay una transformación precisa desde «{crs.name}» a ETRS89 para la zona "
+            "de la finca. Compruebe que el sistema de coordenadas es el correcto."
+        )
+    return elegidas[0]
+
+
+def a_etrs89(geometria: BaseGeometry, crs: CRS) -> GeometriaEtrs89:
+    """Pasa la geometría a ETRS89 geográficas (lon, lat) y dice qué operación ha usado."""
+    transformador = transformador_a_etrs89(crs, area_de_interes(geometria, crs))
+    resultado = shapely.transform(
+        geometria, lambda x, y: transformador.transform(x, y), interleaved=False
+    )
+    if not np.isfinite(shapely.get_coordinates(resultado)).all():
+        raise FincaInvalida(_mensaje_coordenadas_sin_sentido(crs))
+    # Se vuelve a validar tras transformar (Q-03): no debería cambiar, pero se comprueba.
+    validar_geometria(resultado)
+    precision = transformador.accuracy
+    return GeometriaEtrs89(
+        geometria=resultado,
+        operacion=transformador.description,
+        precision_m=precision if precision >= 0 else None,
+    )
+
+
+def _mensaje_coordenadas_sin_sentido(crs: CRS) -> str:
+    return (
+        f"Las coordenadas no tienen sentido en el sistema «{crs.name}». "
+        "Compruebe que el sistema de coordenadas indicado es el correcto."
+    )
 
 
 def _traducir_error_wkt(mensaje: str) -> str:
