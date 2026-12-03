@@ -1,4 +1,6 @@
-# Dependencias de cálculo (fase 1). Versiones fijadas para que los resultados sean reproducibles.
+# Dependencias del backend. Versiones fijadas para que los resultados sean reproducibles.
 pyproj==3.8.0
 shapely==2.2.0
 numpy==2.5.5
+httpx==0.29.0
+lxml==6.2.1
