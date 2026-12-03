@@ -50,3 +50,4 @@ tfoot td { font-weight: 700; border-bottom: none; }
 .detalles-tecnicos { margin-top: 0.4rem; font-size: 0.85rem; }
 .detalles-tecnicos summary { cursor: pointer; color: #5f6660; }
 .detalles-tecnicos ul { margin: 0.3rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; color: #3d433e; }
+.sin-cubrir { margin: 0.6rem 0 0; padding: 0.5rem 0.6rem; background: #f1f2f0; border-left: 3px solid #8a8f88; border-radius: 3px; font-size: 0.9rem; }

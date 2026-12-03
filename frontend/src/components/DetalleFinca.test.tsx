@@ -39,3 +39,39 @@ describe("detalles técnicos de la capa", () => {
     expect(div.querySelector("details")).toBeNull();
   });
 });
+
+describe("tabla de parcelas", () => {
+  const conParcelas = (sin_cubrir_ha: number) => {
+    const div = document.createElement("div");
+    const f: Finca = {
+      id: 22,
+      nombre: "Melilla",
+      superficie_ha: 1.0008,
+      sin_cubrir_ha,
+      parcelas: [
+        { refcat: "5358703WE0055N", ha_dentro: 0, pct_finca: 0, pct_parcela: 0.12 },
+        { refcat: "OTRA", ha_dentro: 0.3843, pct_finca: 38.4, pct_parcela: 50 },
+      ],
+      capas: [{ capa: "catastro", estado: "ok", motivo: null, detalle: null }],
+    };
+    div.innerHTML = renderToStaticMarkup(<DetalleFinca finca={f} />);
+    return div;
+  };
+
+  it("una fila que redondea a 0 dice «menos de»", () => {
+    const celdas = [...conParcelas(0.6165).querySelectorAll("tbody tr")[0].querySelectorAll("td")];
+    expect(celdas.map((c) => c.textContent)).toEqual([
+      "5358703WE0055N",
+      "< 0,0001 ha",
+      "< 0,01 %",
+      "0,12 %",
+    ]);
+  });
+
+  it("muestra la superficie sin parcela solo si no es despreciable", () => {
+    expect(conParcelas(0.6165).querySelector(".sin-cubrir")!.textContent).toContain(
+      "Sin parcela catastral: 0,6165 ha (61,60 %)",
+    );
+    expect(conParcelas(0).querySelector(".sin-cubrir")).toBeNull();
+  });
+});

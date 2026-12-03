@@ -1,12 +1,20 @@
 import type { Finca } from "../api";
 import { explicarDetalle } from "../detalle";
-import { formatoHa, formatoPct, tituloCapa } from "../formato";
+import {
+  avisoSinCubrir,
+  formatoHa,
+  formatoHaFila,
+  formatoPct,
+  formatoPctFila,
+  tituloCapa,
+} from "../formato";
 import { COLORES, MapaFinca } from "./MapaFinca";
 
 export function DetalleFinca({ finca }: { finca: Finca }) {
   const catastro = finca.capas.find((c) => c.capa === "catastro");
   const sumaHa = finca.parcelas.reduce((s, p) => s + p.ha_dentro, 0);
   const sumaPct = finca.parcelas.reduce((s, p) => s + p.pct_finca, 0);
+  const sinCubrir = finca.parcelas.length > 0 ? avisoSinCubrir(finca.superficie_ha, finca.sin_cubrir_ha) : null;
 
   return (
     <section className="tarjeta detalle">
@@ -52,9 +60,9 @@ export function DetalleFinca({ finca }: { finca: Finca }) {
                   <span className="muestra" style={{ background: COLORES[i % COLORES.length] }} />
                   {p.refcat}
                 </td>
-                <td>{formatoHa(p.ha_dentro)}</td>
-                <td>{formatoPct(p.pct_finca)}</td>
-                <td>{formatoPct(p.pct_parcela)}</td>
+                <td>{formatoHaFila(p.ha_dentro)}</td>
+                <td>{formatoPctFila(p.pct_finca)}</td>
+                <td>{formatoPctFila(p.pct_parcela)}</td>
               </tr>
             ))}
           </tbody>
@@ -68,11 +76,17 @@ export function DetalleFinca({ finca }: { finca: Finca }) {
           </tfoot>
         </table>
       )}
+      {sinCubrir && (
+        <p className="sin-cubrir" role="note">
+          {sinCubrir}
+        </p>
+      )}
       {finca.parcelas.length > 0 && (
         <p className="tenue nota">
-          Los totales deben coincidir con la superficie de la finca y con el 100 %; pueden
-          diferir en la última cifra porque cada fila está redondeada. «% de la parcela» indica qué parte de cada parcela queda dentro de la
-          finca y no tiene por qué sumar 100 %.
+          Los totales, junto con la superficie sin parcela catastral si la hay, coinciden con la
+          superficie de la finca y con el 100 %; pueden diferir en la última cifra porque cada
+          fila está redondeada. «% de la parcela» indica qué parte de cada parcela queda dentro
+          de la finca y no tiene por qué sumar 100 %.
         </p>
       )}
     </section>
