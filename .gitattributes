@@ -1,0 +1,3 @@
+# Ficheros binarios: sin conversión de finales de línea
+*.tif binary
+*.gsb binary

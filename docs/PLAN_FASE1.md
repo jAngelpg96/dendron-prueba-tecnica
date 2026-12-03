@@ -272,3 +272,5 @@ Comprobado el 2026-12-03 sin descargar la rejilla (petición `HEAD` al CDN de PR
 Conclusión: se puede versionar en un repositorio público siempre que se atribuya. Propuesta: guardarla en `backend/app/proj_data/`, con un `README.md` en esa carpeta que recoja la atribución, la licencia, la URL de origen y el SHA-256, y mencionarla en el README principal.
 
 Observación: según el README de PROJ-data, el `.gsb` de origen no se bajó directamente del IGN, sino de una copia en GitHub (proyecto geocalc). La suma SHA-256 garantiza que tenemos el mismo fichero que distribuye PROJ, pero no que coincida bit a bit con el del IGN.
+
+**Hecho (2026-12-03):** rejilla descargada en `backend/app/proj_data/` con SHA-256 verificado y `README.md` de atribución. **Pendiente:** citar también al IGN (CC BY 4.0) en el `README.md` principal cuando se escriba (fase 6).
