@@ -234,5 +234,17 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def salida_en_utf8() -> None:
+    """Escribe la salida en UTF-8 aunque la consola use otra codificación.
+
+    En Windows, con la salida redirigida, Python usa cp1252 y falla al imprimir
+    caracteres como «→» o «²» (UnicodeEncodeError).
+    """
+    for flujo in (sys.stdout, sys.stderr):
+        if hasattr(flujo, "reconfigure"):
+            flujo.reconfigure(encoding="utf-8")
+
+
 if __name__ == "__main__":
+    salida_en_utf8()
     sys.exit(main())

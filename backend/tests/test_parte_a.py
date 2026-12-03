@@ -62,3 +62,21 @@ def test_si_el_catastro_no_da_ok_no_escribe_nada(tmp_path, monkeypatch, capsys):
     assert parte_a.main(["--offline", "--salida", str(salida)]) == 1
     assert not salida.exists()
     assert "vacio" in capsys.readouterr().err
+
+
+def test_no_falla_con_una_consola_que_no_es_utf8(tmp_path):
+    """En Windows, con la salida redirigida, la consola usa cp1252 y no tiene «→»."""
+    import os
+    import subprocess
+
+    entorno = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    salida = tmp_path / "resultados.json"
+    proceso = subprocess.run(
+        [sys.executable, str(Path(parte_a.__file__)), "--offline", "--salida", str(salida)],
+        capture_output=True,
+        env=entorno,
+        check=False,
+    )
+    assert proceso.returncode == 0, proceso.stderr.decode("utf-8", "replace")
+    assert "→" in proceso.stdout.decode("utf-8")
+    assert salida.exists()
