@@ -49,7 +49,8 @@ Las parcelas salen en **EPSG:4258 con orden (lon, lat)**, la convención de la f
 |---|---|---|---|
 | F2-01 | `url_base() -> str` | Lee `CATASTRO_WFS_URL` **en cada llamada** (no al importar, para que los tests y los revisores puedan cambiarla). Por defecto `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx` (D2-01). | R2-01 |
 | F2-02 | `parametros_bbox(bbox) -> dict` | Parámetros de la consulta por rectángulo. Recibe la tupla de `geo.bbox_catastro` (latitud primero) y la formatea con 8 decimales (~1 mm). | R2-02 |
-| F2-03 | `parametros_parcela(refcat) -> dict` | Parámetros de `GetParcel`. Comprueba antes que `refcat` tiene el formato esperado (D2-07). | R2-03 |
+| F2-03 | `parametros_parcela(refcat) -> dict` | Parámetros de `GetParcel`. Comprueba antes que `refcat` tiene el formato esperado (D2-07): quita espacios de los extremos, pasa a mayúsculas y exige 14 o 20 letras o dígitos ASCII; si no, `ReferenciaNoValida` con un mensaje llano. | R2-03 |
+| F2-03b | `url_peticion(parametros) -> str` | **Añadida en el commit 4.** URL completa = `url_base()` + parámetros, combinando la query de `CATASTRO_WFS_URL` sin duplicar claves (sin distinguir mayúsculas; las nuestras mandan). Se construye como texto con `urlencode(safe=":,")` y **no** con `params=` de `httpx`, porque se comprobó (httpx 0.29.0) que `params=` **sustituye** la query de la URL en vez de combinarla, y que codifica `:` y `,` como `%3A` y `%2C`. Así la URL es idéntica a la de P-01 a P-08, y `httpx.URL` la deja tal cual. | R2-01, R2-02, D2-01 |
 | F2-04 | `@dataclass ParcelaCatastro(refcat, area_catastro_m2, geometria, motivo_no_valida)` | Una parcela: geometría en (lon, lat). Si la geometría no es válida, `motivo_no_valida` lleva `explain_validity` y la parcela **se devuelve igual**, sin reparar (A2-1). | R2-04 |
 | F2-05 | `@dataclass ResultadoCapa(estado, motivo, parcelas, detalle)` | `estado` ∈ {`ok`, `vacio`, `fallida`}. `motivo` en lenguaje llano; `detalle` técnico (código HTTP, texto del `ExceptionReport`) para el log y como campo extra de la API (D2-05). | R2-06…R2-09, R2-12 |
 | F2-06 | `interpretar_respuesta(status_http, cuerpo: bytes) -> ResultadoCapa` | **Función pura**, sin red: aplica la tabla del enunciado. Es la que más se prueba con los fixtures. | R2-05…R2-08 |
@@ -236,11 +237,11 @@ Claude deja cada cambio listo con `pytest` pasando y el mensaje propuesto, y esp
 - Dependencias `httpx` 0.29.0, `lxml` 6.2.1 y `respx` 0.23.1 fijadas (commit `afffbbb`).
 - Peticiones P-01 a P-08 hechas; §3 (V-01 a V-14) verificado con sus resultados.
 - Fixtures reales con README, SHA-256 y atribución CC BY 4.0 (commit `76e0602`; P-08 añadido después).
-- Los 64 tests de la fase 1 siguen pasando. **Todavía no hay código de `catastro.py`.**
+- Commit 4 preparado: `app/catastro.py` con F2-01 a F2-03 y `url_peticion` (F2-03b); tests T2-01 a T2-03 en `tests/test_catastro.py`. 89 tests pasan (64 de la fase 1 + 25). El test de T2-02 recorre la cadena completa (finca ED50 → `geo.bbox_catastro` → URL) y compara con la URL exacta de P-01; se comprobó que falla si se intercambian lat y lon en el bbox. La parte de T2-01 que comprueba con `respx` que la petición sale hacia el host configurado va en el commit 6, cuando exista `consultar_bbox`.
 
 **Pendiente:**
-1. **Siguiente: commit 4**, `feat(catastro): URLs de bbox y GetParcel con CATASTRO_WFS_URL` (F2-01 a F2-03, D2-01, D2-07; tests T2-01 a T2-03).
-2. Commit 5: parseo del GML (F2-04, F2-07, F2-08, F2-11; T2-04 a T2-06, T2-12 a T2-14).
+1. ~~Commit 4~~ (a la espera del commit de José Ángel).
+2. **Siguiente: commit 5**, parseo del GML (F2-04, F2-07, F2-08, F2-11; T2-04 a T2-06, T2-12 a T2-14).
 3. Commit 6: estados y consulta con timeout de 30 s (F2-05, F2-06, F2-09, F2-10, F2-13; T2-07 a T2-11, T2-15, T2-16).
 4. Commit 7: `app/analisis.py`, que une Catastro y cruce (F2-12; T2-17 a T2-20).
 5. Añadir `CATASTRO_WFS_URL` y `CATASTRO_TIMEOUT_S` a `.env.example` (fase 4, con la API).
