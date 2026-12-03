@@ -128,3 +128,7 @@ README.md  RESULTADOS.md  resultados.json  AI_LOG.md
 
 ## Tiempo
 Si se llega a 6 h, parar y contar en el README qué ha faltado y cómo se haría. Los opcionales (análisis en segundo plano, Red Natura 2000, CI) solo si sobra tiempo; CI con GitHub Actions es el más barato.
+
+
+## Commits
+No hagas commits por tu cuenta, los hago yo.
