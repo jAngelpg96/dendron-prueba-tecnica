@@ -1,0 +1,274 @@
+# Plan — Fase 1: `backend/app/geo.py` y sus tests
+
+> **Estado:** APROBADO el 2026-12-03 con los cambios de §0. Las recomendaciones de §5 se dan por aprobadas salvo lo que diga §0.
+> **Fecha:** 2026-12-03.
+> **Fuentes:** `docs/ENUNCIADO.md` (citado como `E:línea`) y `CLAUDE.md` (citado como `C:§sección`).
+>
+> **Cómo revisar este documento (instrucciones para una IA revisora):**
+> 1. Cada requisito `R-xx` cita la línea del enunciado o la sección de CLAUDE.md de donde sale. Comprueba que la cita existe y dice eso.
+> 2. Cada requisito tiene al menos una función `F-xx` y un test `T-xx` en la matriz de trazabilidad (§4). Busca requisitos sin test o tests sin requisito.
+> 3. Cada hecho medido `H-xx` tiene el comando que lo reproduce (§7) y el valor observado. Ejecútalo y compara.
+> 4. Las decisiones abiertas `D-xx` (§5) no están aprobadas. Nada del plan debe darlas por resueltas salvo en la columna «Recomendación».
+> 5. Señala cualquier afirmación sin cita, sin medición o sin test.
+
+---
+
+## 0. Cambios pedidos en la aprobación
+
+| ID | Cambio | Dónde se refleja |
+|---|---|---|
+| A-1 | Superficie y cruce coherentes: se recorta en UTM del huso de la finca, cada intersección se pasa a `EPSG:4258` y su área se calcula de forma **geodésica**, igual que la superficie de la finca. Nuevo test con parcelas sintéticas que cubren toda la finca: `abs(sum(ha_dentro) - superficie_ha) < 1e-6`, sin redondear. | F-13, T-34 |
+| A-2 | Antes de versionar la rejilla, comprobar su licencia y su tamaño e informar. | §11 |
+| A-3 | Test que falle si la rejilla no está en el repo. | T-35 |
+| A-4 | Quitar T-03, T-20, T-24 y T-33. Fusionar T-04 a T-06 en un único test parametrizado (T-04). | §4 |
+| A-5 | Usar `shapely.transform` (shapely 2, vectorizado) en lugar de `shapely.ops.transform`. | F-06, F-07, F-10, F-13 |
+
+## 1. Requisitos que cubre la fase 1
+
+| ID | Requisito | Fuente |
+|---|---|---|
+| R-01 | Si no se indica el CRS → rechazar la finca, sin suponer uno. | E:75, C:§Sistemas de coordenadas |
+| R-02 | Geometría no válida (p. ej. se corta a sí misma) → rechazar **y explicar el motivo**. | E:75, C:§Validación |
+| R-03 | Prohibido reparar geometrías (`buffer(0)`, `make_valid`…). | E:75, C:§Validación |
+| R-04 | Validar WKT mal formado, tipo no poligonal, CRS desconocido y finca fuera de España. | C:§Validación |
+| R-05 | ED50 (`EPSG:23030`) ≠ ETRS89: hay que transformar antes de cruzar (si no, ~235 m de desplazamiento). | E:37, C:§Sistemas de coordenadas |
+| R-06 | Saber qué transformación ED50→ETRS89 usa pyproj; preferir la rejilla oficial del IGN; no dar por buena la de por defecto. | C:§Sistemas de coordenadas |
+| R-07 | Con `EPSG::4258`, el Catastro usa latitud primero, tanto en el `bbox` como en `gml:posList`. | E:45, E:48, E:57 |
+| R-08 | Con pyproj, `always_xy=True` siempre. | C:§Sistemas de coordenadas |
+| R-09 | Nunca calcular áreas en grados. | E:41, C:§Superficies |
+| R-10 | Área por UTM del huso correcto (`EPSG:25828`–`25831`) **y** geodésica (GRS80), y comprobar que casi coinciden. | E:41, C:§Superficies |
+| R-11 | El huso se calcula por geometría: `floor((lon + 180) / 6) + 1`. Nada de fijar el 30 (Lugo = 29, Tenerife = 28). | E:39, C:§Superficies |
+| R-12 | Recortar cada parcela con el polígono exacto (no basta el bbox) y descartar intersecciones vacías o despreciables. | E:69, C:§Cruce |
+| R-13 | `pct_finca` = común / finca (suma ≈ 100). `pct_parcela` = común / parcela entera (no suma 100). | E:71, C:§Cruce |
+| R-14 | La suma de `ha_dentro` debe cuadrar con la superficie de la finca; si no cuadra, detectarlo. | E:91, C:§Cruce |
+| R-15 | Funcionar con cualquier finca de España y cualquier sistema de coordenadas. | E:139 |
+| R-16 | Tests sin red, incluido uno que falle si se intercambian lat y lon. | E:143, C:§Forma de trabajar 3 y 6 |
+
+---
+
+## 2. Funciones previstas en `backend/app/geo.py`
+
+Convención interna: las geometrías normalizadas van en **ETRS89 geográficas (`EPSG:4258`) con orden (lon, lat)**. Los metros se obtienen solo proyectando a UTM o con `Geod`.
+
+| ID | Firma (orientativa) | Qué hace | Requisitos |
+|---|---|---|---|
+| F-01 | `class FincaInvalida(ValueError)` con `motivos: list[str]` | Error de entrada con motivos en lenguaje llano (sin trazas). La API lo traducirá a `4xx {"detail": ...}`. | R-01, R-02, R-04 |
+| F-02 | `parse_crs(crs: str \| None) -> CRS` | `None` o `""` → «falta el sistema de coordenadas». Si pyproj no lo conoce → «sistema de coordenadas desconocido». Solo admite CRS 2D proyectados o geográficos. | R-01, R-04, R-15 |
+| F-03 | `parse_wkt(wkt: str) -> Polygon \| MultiPolygon` | Lee el WKT. Rechaza texto mal formado, geometría vacía y tipos no poligonales. | R-04 |
+| F-04 | `validar_geometria(geom) -> None` | Si `is_valid` es falso, lanza el error con `explain_validity` traducido (p. ej. «el límite se cruza consigo mismo en (x, y)»). **No modifica la geometría.** | R-02, R-03 |
+| F-05 | `transformador_a_etrs89(crs, aoi) -> Transformer` | Crea el `Transformer` hacia `EPSG:4258` con `always_xy=True` y `allow_ballpark=False` (detalles en §3). Usa caché. | R-05, R-06, R-08 |
+| F-06 | `a_etrs89(geom, crs) -> tuple[geom, str]` | Transforma con `shapely.transform(geom, fn, interleaved=False)` y devuelve también la descripción de la operación usada. Comprueba que no salen coordenadas `inf` (ver H-07). | R-05, R-06 |
+| F-07 | `invertir_ejes(geom) -> geom` | Pasa de (lat, lon) a (lon, lat). La usará `catastro.py` con `gml:posList`. | R-07 |
+| F-08 | `bbox_catastro(geom) -> tuple[float, float, float, float]` | Devuelve `(lat_min, lon_min, lat_max, lon_max)`. | R-07 |
+| F-09 | `huso_utm(geom) -> int` | Aplica la fórmula al centroide y comprueba que la finca está en España (ver D-04). | R-11, R-04 |
+| F-10 | `area_utm_m2(geom, huso) -> float` | Proyecta a `EPSG:258{huso}` y devuelve `area`. | R-09, R-10 |
+| F-11 | `area_geodesica_m2(geom) -> float` | `abs(Geod(ellps="GRS80").geometry_area_perimeter(geom)[0])`. | R-09, R-10 |
+| F-12 | `preparar_finca(wkt, crs) -> FincaPreparada` | Orquesta F-02 → F-03 → F-04 → F-06 → F-09 → F-10/F-11. Reúne **todos** los motivos de rechazo (ver D-06). | R-01…R-11 |
+| F-13 | `cruzar_parcelas(finca, parcelas) -> list[Cruce]` | Proyecta finca y parcelas a UTM del huso **de la finca** y recorta cada parcela allí. Se queda con la parte poligonal y descarta lo vacío o por debajo del umbral (D-08). Cada intersección se devuelve a `EPSG:4258` y su área se calcula con F-11 (geodésica), igual que la de la finca y la de la parcela entera. Así `ha_dentro`, `pct_finca`, `pct_parcela` y `superficie_ha` salen todos del mismo método (A-1). | R-12, R-13, R-14 |
+
+---
+
+## 3. Transformación ED50 → ETRS89
+
+### 3.1 Hechos medidos
+
+Entorno: pyproj 3.8.0, PROJ 9.8.1, shapely 2.2.0, sin rejillas extra y sin red (`pyproj.network.is_network_enabled() == False`). Script de reproducción en §7.
+
+| ID | Hecho | Valor observado |
+|---|---|---|
+| H-01 | Operaciones `EPSG:23030 → EPSG:4258` disponibles | (10) Francia, (7) España salvo el NO [1,5 m], (1) Noruega, (8) España NO [1,5 m], (5) Gibraltar y **Ballpark** [sin precisión] |
+| H-02 | Operaciones no disponibles por falta de rejilla | **(12) `es_ign_SPED2ETV2.tif` [0,2 m]**, (16) `PENR2009.gsb` [0,2 m], (14) Cataluña ICGC, (17) Baleares |
+| H-03 | `Transformer.from_crs(...).description` antes de transformar | `"unavailable until proj_trans is called"`: es una operación múltiple que se elige punto a punto según lo instalado |
+| H-04 | Vértice `(577778.48, 4455865.50)` de Pinarejos con la transformación por defecto → 25830 | `(577669.0005, 4455657.0030)`, desplazamiento **235,49 m** (coincide con «~235 m» de E:37) |
+| H-05 | En ese vértice, la transformación por defecto coincide con | la (7), con diferencia `+0.00, +0.00` m |
+| H-06 | Diferencia de la **Ballpark** frente a la (7) en ese vértice | **+105,96 m, +131,79 m** (~169 m) |
+| H-07 | `only_best=True` sin la rejilla instalada | **No lanza excepción: devuelve `(inf, inf)`** |
+| H-08 | `EPSG:23028` (ED50 huso 28, Tenerife) → 4258 | Solo existe la Ballpark. Con `allow_ballpark=False`, `from_crs` lanza una excepción («Error creating Transformer from CRS.») |
+| H-09 | Finca dudosa en shapely | `is_valid=False`, `explain_validity="Self-intersection[578150 4456150]"`, `area=0.0` |
+| H-10 | `CRS("EPSG:25827")` | Error: `crs not found` |
+
+### 3.2 Propuesta
+
+- Usar la **operación EPSG «ED50 to ETRS89 (12)»**: rejilla oficial del IGN `es_ign_SPED2ETV2.tif`, precisión 0,2 m, ámbito España peninsular, Baleares, Ceuta y Melilla.
+- `Transformer.from_crs(src, "EPSG:4258", always_xy=True, allow_ballpark=False, only_best=True, area_of_interest=<bbox de la finca>)`.
+- Como `only_best=True` **no lanza error** (H-07), F-06 comprueba que todas las coordenadas son finitas. Si no lo son, lanza un error explícito («falta la rejilla oficial del IGN»).
+- Se guarda la descripción de la operación usada para la Parte A y la API.
+
+### 3.3 Cómo se comprueba que es la buena y no la de por defecto
+
+| Comprobación | Test |
+|---|---|
+| La descripción **tras transformar** contiene `ED50 to ETRS89 (12)` o `SPED2ETV2` | T-14 |
+| Nunca contiene `Ballpark` | T-14 |
+| Diferencia con la Helmert (7) por debajo de 2 m (cordura: rejilla y Helmert deben estar cerca) | T-15 |
+| Desplazamiento frente a no transformar entre 230 y 240 m | T-13 |
+| Si falta la rejilla → error explícito, nunca `inf` ni bajar a Helmert sin avisar | T-16 |
+| (Manual, opcional) contrastar un vértice con la calculadora del IGN y anotarlo en `RESULTADOS.md` | — |
+
+---
+
+## 4. Tests (`backend/tests/test_geo.py`) y trazabilidad
+
+Ningún test usa la red. Las geometrías de Lugo y Tenerife aquí son cuadrados sintéticos; las parcelas reales llegan en la fase 2 como fixtures.
+
+| ID | Entrada | Resultado esperado | Req. |
+|---|---|---|---|
+| T-01 | `crs=None` y `crs=""` | `FincaInvalida`, motivo «falta el sistema de coordenadas» | R-01 |
+| T-02 | `crs="EPSG:999999"` y `crs="patata"` | `FincaInvalida`, «sistema de coordenadas desconocido» | R-04 |
+| T-04 | **Parametrizado:** `"POLYGON ((1 2, 3"`, `"hola"`, `""`, `POINT (1 2)`, `LINESTRING (...)`, `POLYGON EMPTY`, anillo sin cerrar, anillo con menos de 4 puntos | `FincaInvalida` con mensaje legible; sin traza ni texto de GEOS en crudo | R-04 |
+| T-07 | **Finca dudosa** (E:98) con `crs="EPSG:23030"` | `FincaInvalida` cuyo motivo menciona la autointersección en (578150, 4456150) | R-02 |
+| T-08 | Finca dudosa | La geometría de entrada no cambia, no se devuelve superficie y el código no llama a `buffer`/`make_valid` (en el test, con *monkeypatch* que falla si se llaman) | R-03 |
+| T-09 | Finca dudosa con `crs=None` | `FincaInvalida` con **los dos** motivos (CRS y autointersección) | R-01, R-02 |
+| T-10 | `MultiPolygon` válido | Aceptado; área = suma de las partes | R-15 |
+| T-11 | Polígono con agujero | Aceptado; el área descuenta el agujero | R-09 |
+| T-12 | Polígono en París (`EPSG:4326`) | `FincaInvalida`, «fuera de España» | R-04 |
+| T-13 | Pinarejos ED50 | Desplazamiento frente a tratarlo como 25830 en [230, 240] m (H-04) | R-05 |
+| T-14 | Pinarejos ED50 | Descripción tras transformar contiene `(12)`/`SPED2ETV2` y no contiene `Ballpark` | R-06 |
+| T-15 | Pinarejos ED50 | Rejilla frente a Helmert (7): menos de 2 m | R-06 |
+| T-16 | Rejilla no disponible (simulada) | Error explícito; nunca `inf` (H-07) | R-06 |
+| T-17 | ED50 huso 28 (`EPSG:23028`) en Tenerife | `FincaInvalida`: no hay transformación precisa (H-08). Ver D-05 | R-06 |
+| T-18 | **Test lat/lon:** vértice de Pinarejos → 4258 | `x ≈ -2.087` (lon) y `y ≈ 40.248` (lat), tolerancia 1e-3. Falla si se intercambian | R-07, R-08, R-16 |
+| T-19 | `bbox_catastro` de un polígono conocido | Primer valor = `lat_min` (~40), segundo = `lon_min` (~-2) | R-07, R-16 |
+| T-21 | Polígono de Cuenca con ejes ya intercambiados (lon y lat al revés) | `FincaInvalida`, «fuera de España» (salvaguarda) | R-07, R-16 |
+| T-22 | Cuadrados sintéticos: Cuenca, Lugo, Tenerife, Mallorca | Huso 30, 29, 28, 31 | R-11 |
+| T-23 | Centroide en lon −6,0 (límite entre husos) | Huso 30 (comprobación de la fórmula en el borde) | R-11 |
+| T-25 | Pinarejos y los cuadrados de T-22 | `abs(utm - geod) / geod < 0.001` (umbral según D-03) | R-10 |
+| T-26 | Cuadrado de 1 km × 1 km en UTM | Área geodésica ≈ 1 000 000 m² (tolerancia 0,1 %) | R-09, R-10 |
+| T-27 | Pinarejos | Área ETRS89 cerca de 136 000 m² (= 450×200 + 230×200, aritmética sobre las coordenadas ED50 de E:82; no es la respuesta de la Parte A) | R-05, R-10 |
+| T-28 | Finca en L + parcela que está en el bbox pero no toca la L | Parcela descartada | R-12 |
+| T-29 | Parcela que solo comparte un borde con la finca | Descartada (área 0) | R-12 |
+| T-30 | Finca cubierta por 3 parcelas sintéticas (una entera dentro, dos a medias) | `sum(pct_finca) ≈ 100` y `sum(ha_dentro) ≈ superficie` | R-13, R-14 |
+| T-31 | Igual que T-30 | `pct_parcela` = común / parcela entera; la que está entera dentro da 100 | R-13 |
+| T-32 | Parcelas con un hueco entre ellas | `sum(pct_finca) < 100`, y el hueco se detecta y se informa | R-14 |
+| T-34 | Parcelas sintéticas que cubren **toda** la finca (Pinarejos) sin huecos ni solapes | Sin redondear: `abs(sum(ha_dentro) - superficie_ha) < 1e-6` y `abs(sum(pct_finca) - 100) < 1e-6` (A-1) | R-13, R-14 |
+| T-35 | Fichero de rejilla en el repo | `backend/app/proj_data/es_ign_SPED2ETV2.tif` existe y su SHA-256 es `61896f5d…835961` (§11). Falla si falta o si es otro fichero (A-3) | R-06 |
+
+### Matriz requisito → test
+
+| Req. | Tests |
+|---|---|
+| R-01 | T-01, T-09 |
+| R-02 | T-07, T-09 |
+| R-03 | T-08 |
+| R-04 | T-02, T-04, T-12 |
+| R-05 | T-13, T-27 |
+| R-06 | T-14, T-15, T-16, T-17, T-35 |
+| R-07 | T-18, T-19, T-21 |
+| R-08 | T-18 |
+| R-09 | T-11, T-26 |
+| R-10 | T-25, T-26, T-27 |
+| R-11 | T-22, T-23 |
+| R-12 | T-28, T-29 |
+| R-13 | T-30, T-31, T-34 |
+| R-14 | T-30, T-32, T-34 |
+| R-15 | T-10 |
+| R-16 | T-18, T-19, T-21; todos sin red |
+
+> Huecos aceptados al quitar tests (A-4): D-04 (El Hierro) y D-07 (coordenadas Z) se implementan según la recomendación de §5, pero **no tienen test**. El caso de CRS geocéntrico (antes T-03) tampoco.
+
+---
+
+## 5. Decisiones abiertas (las toma José Ángel)
+
+| ID | Decisión | Opciones | Recomendación |
+|---|---|---|---|
+| D-01 | Cómo disponer de la rejilla IGN `es_ign_SPED2ETV2.tif` | (a) Versionarla en el repo y cargarla con `pyproj.datadir.append_data_dir`. (b) Descargarla en el Dockerfile con `projsync`. (c) `PROJ_NETWORK=ON` en ejecución. (d) No usarla y quedarse con la Helmert (7)/(8), de 1,5 m. | **(a)**. Licencia y tamaño comprobados en §11; falta tu visto bueno para descargarla y versionarla. (c) se descarta porque los tests dependerían de la red. |
+| D-02 | Qué hacer si falta la rejilla | Error duro, o bajar a Helmert dejando constancia | **Error duro**: los resultados son siempre los mismos. |
+| D-03 | Método principal de superficie | Geodésica (UTM como comprobación) o UTM (geodésica como comprobación) | **Geodésica**: es el área real sobre el elipsoide y no depende del huso. |
+| D-04 | Huso al oeste de 18°W (El Hierro): la fórmula da 27 y `EPSG:25827` **no existe** en PROJ | Limitar el huso a [28, 31] y comprobar «España» con un rectángulo lon/lat, o rechazar | **Limitar a 28** y documentarlo. Ver duda Q-01. |
+| D-05 | Coordenadas ED50 en Canarias | Rechazar (no hay transformación precisa, H-08) o aceptar la Ballpark | **Rechazar** con un motivo claro. Ver duda Q-02. |
+| D-06 | Errores múltiples | Devolver todos los motivos o solo el primero | **Todos** (más útil para el usuario). |
+| D-07 | Coordenadas Z | Ignorarlas (`force_2d`) o rechazar | **Ignorarlas**: no cambian el área en planta. No es reparar la geometría. |
+| D-08 | Umbral de intersección despreciable | Absoluto (p. ej. 0,01 m²) o relativo al área de la finca | **0,01 m²** (solo ruido numérico). Las tiras reales se conservan y se explican. |
+| D-09 | Redondeo de salida | — | Precisión completa al calcular; al salir, 4 decimales en ha y 2 en %. |
+| D-10 | Dependencias | `requirements.txt` con versiones fijadas, o `pyproject.toml` con uv | `requirements.txt` (lo más simple de reproducir). |
+
+## 6. Dudas de dominio (confirmar antes de implementar)
+
+| ID | Duda | Qué sé y qué no |
+|---|---|---|
+| Q-01 | El Hierro | Solo la parte al oeste de 18°W da huso 27 (lon −17,9 → 28; −18,0 → 28; −18,1 → 27). En España se usa el huso 28 para toda Canarias, y la metadata de `EPSG:25828` (bounds −16,1 a −12°) ni siquiera cubre Canarias. El cálculo UTM sería el mismo, pero aviso de ello. |
+| Q-02 | Canarias y ED50 | Hasta donde sé, en Canarias no se usaba ED50 (sino PN84), y hoy se usa REGCAN95, que se trata como equivalente a ETRS89. **No lo he verificado en una fuente oficial.** |
+| Q-03 | Validar antes o después de transformar | Propongo validar en el CRS de entrada (lo que envió el usuario) y volver a validar tras transformar, por si acaso. ¿De acuerdo? |
+
+## 7. Alternativas descartadas
+
+| Alternativa | Motivo |
+|---|---|
+| Huso 30 fijo | Falla en Lugo (29) y Tenerife (28). R-11. |
+| Área en grados o en Web Mercator (`EPSG:3857`) | No es una medida real. R-09. |
+| LAEA Europa (`EPSG:3035`) para áreas | Es válida, pero el enunciado pide UTM o geodésica (E:41). |
+| `buffer(0)`, `make_valid` | Prohibido (R-03). Además, la finca dudosa tiene `area == 0.0` en shapely (H-09): cualquier «arreglo» inventaría una superficie. |
+| Transformación Ballpark | ~169 m de error en Pinarejos (H-06). |
+| Confiar en la transformación «por defecto» | Depende de qué rejillas haya instaladas y elige punto a punto (H-03). |
+| `PROJ_NETWORK=ON` | Los tests dependerían de la red y del CDN. |
+| Recortar en grados | Se recorta en metros (UTM del huso de la finca). |
+| GeoPandas | Demasiado peso para lo que hace falta. |
+| Calcular en PostGIS | El cálculo tiene que estar en Python (E:17). |
+
+## 8. Reproducir los hechos H-01 a H-10
+
+```bash
+python -m venv .venv-check && .venv-check/Scripts/pip install pyproj==3.8.0 shapely==2.2.0   # Linux/macOS: .venv-check/bin/
+.venv-check/Scripts/python - <<'EOF'
+import math, pyproj, shapely.wkt
+from pyproj import CRS, Transformer
+from pyproj.transformer import TransformerGroup
+from pyproj.aoi import AreaOfInterest
+from shapely.validation import explain_validity
+print("pyproj", pyproj.__version__, "PROJ", pyproj.proj_version_str, "red", pyproj.network.is_network_enabled())
+tg = TransformerGroup("EPSG:23030", "EPSG:25830", always_xy=True)                    # H-01, H-02
+for t in tg.transformers: print("OK ", t.description, t.accuracy)
+for o in tg.unavailable_operations: print("N/A", o.name, o.accuracy, [g.short_name for g in o.grids])
+x, y = 577778.48, 4455865.50
+d = Transformer.from_crs("EPSG:23030", "EPSG:25830", always_xy=True)
+print("H-03", d.description)
+X, Y = d.transform(x, y); print("H-04", X, Y, math.hypot(X - x, Y - y))
+for t in tg.transformers:                                                             # H-05, H-06
+    a, b = t.transform(x, y); print(f"{a - X:+.2f} {b - Y:+.2f}", t.description[:60])
+aoi = AreaOfInterest(-2.1, 40.24, -2.08, 40.26)
+t = Transformer.from_crs("EPSG:23030", "EPSG:4258", always_xy=True, allow_ballpark=False, only_best=True, area_of_interest=aoi)
+print("H-07", t.transform(x, y))
+try:
+    Transformer.from_crs("EPSG:23028", "EPSG:4258", always_xy=True, allow_ballpark=False,
+                         area_of_interest=AreaOfInterest(-16.6, 28.2, -16.4, 28.4)); print("H-08 creado")
+except Exception as e: print("H-08", type(e).__name__)
+g = shapely.wkt.loads("POLYGON ((578000 4456000, 578300 4456300, 578300 4456000, 578000 4456300, 578000 4456000))")
+print("H-09", g.is_valid, explain_validity(g), g.area)
+try: CRS("EPSG:25827"); print("H-10 existe")
+except Exception as e: print("H-10", e)
+for lon in (-17.9, -18.0, -18.1): print("Q-01", lon, math.floor((lon + 180) / 6) + 1)
+EOF
+```
+
+## 9. Correcciones respecto al plan anterior (para `AI_LOG.md`)
+
+1. **«Con `only_best=True`, si falta la rejilla da error»: era falso.** Devuelve `(inf, inf)` sin lanzar excepción (H-07). Lo he detectado al ejecutarlo. Consecuencia: F-06 comprueba que las coordenadas son finitas y T-16 lo cubre.
+2. **«El Hierro (lon ≈ −18) da huso 27»: era exagerado.** Solo da 27 la parte al oeste de 18°W (Q-01). El problema existe, pero afecta a menos territorio del que dije.
+
+## 10. Commits previstos tras la aprobación
+
+1. `chore: estructura backend y dependencias de cálculo`
+2. `feat(geo): parseo y validación de CRS y WKT` + `test(geo): ...`
+3. `feat(geo): transformación a ETRS89 con rejilla IGN` + tests
+4. `feat(geo): huso UTM y superficies UTM/geodésica` + tests
+5. `feat(geo): cruce finca-parcelas` + tests
+
+No se hace ningún commit sin que `pytest` pase, y se enseña su salida.
+
+## 11. Rejilla IGN: licencia y tamaño (A-2)
+
+Comprobado el 2026-12-03 sin descargar la rejilla (petición `HEAD` al CDN de PROJ y lectura de los metadatos de PROJ-data).
+
+| Dato | Valor | Fuente |
+|---|---|---|
+| Fichero | `es_ign_SPED2ETV2.tif` (GeoTIFF convertido del NTv2 `SPED2ETV2.gsb` del IGN) | `https://cdn.proj.org/files.geojson` |
+| Tamaño | **180 404 bytes** (~176 KiB) | `Content-Length` de `https://cdn.proj.org/es_ign_SPED2ETV2.tif` y `file_size` en `files.geojson` |
+| SHA-256 | `61896f5d74bdc7c1d5850839ae743b08e19f9a627e8febb4ac93353ded835961` | `files.geojson` |
+| Licencia | **CC-BY-4.0**, «2009, Instituto Geográfico Nacional (IGN) Spain» | `copyright_and_licenses.csv` de OSGeo/PROJ-data |
+| Condición | Derivada de datos originales del IGN (www.ign.es), CC-BY 4.0. Hay que **atribuir** al IGN. | `es_ign/es_ign_README.txt` de OSGeo/PROJ-data |
+| Ámbito | España peninsular y Baleares; ED50 (`EPSG:4230`) → ETRS89 (`EPSG:4258`) | `files.geojson` |
+
+Conclusión: se puede versionar en un repositorio público siempre que se atribuya. Propuesta: guardarla en `backend/app/proj_data/`, con un `README.md` en esa carpeta que recoja la atribución, la licencia, la URL de origen y el SHA-256, y mencionarla en el README principal.
+
+Observación: según el README de PROJ-data, el `.gsb` de origen no se bajó directamente del IGN, sino de una copia en GitHub (proyecto geocalc). La suma SHA-256 garantiza que tenemos el mismo fichero que distribuye PROJ, pero no que coincida bit a bit con el del IGN.
