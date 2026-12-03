@@ -148,5 +148,5 @@ Hechas el 3/12/2026 contra el servicio real (tiempos de la petición `POST /finc
 ## Tiempo dedicado
 
 - **Sesión 1** (3/12/2026): de 15:45 a 19:30.
-- Pausa de unas 3 h, que incluye instalar Docker Desktop.
-- **Sesión 2** (3/12/2026): desde las 22:30 hasta [hora de fin].
+- Pausa de aproximadamente 3 h, que incluye instalar Docker Desktop.
+- **Sesión 2** (3/12/2026): desde las 22:30 hasta las 00:30.
