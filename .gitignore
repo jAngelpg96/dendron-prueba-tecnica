@@ -224,3 +224,6 @@ __marimo__/
 
 # Node.js
 node_modules/
+
+# Docs
+docs/ENUNCIADO.*
