@@ -1,0 +1,228 @@
+# Plan — Fase 2: `backend/app/catastro.py` y sus tests
+
+> **Estado:** APROBADO el 2026-12-03 con los cambios de §0. Peticiones P-01 a P-07 hechas y §3 verificado (2026-12-03). Aún no hay código del parser.
+> **Fecha:** 2026-12-03.
+> **Fuentes:** `docs/ENUNCIADO.md` (citado como `E:línea`), `CLAUDE.md` (`C:§sección`) y `docs/PLAN_FASE1.md` (`P1:ID`).
+>
+> **Cómo revisar este documento (instrucciones para una IA revisora):**
+> 1. Cada requisito `R2-xx` cita su fuente. Comprueba que la cita existe y dice eso.
+> 2. Cada requisito tiene función `F2-xx` y test `T2-xx` en la matriz (§5).
+> 3. Las afirmaciones sobre el formato del Catastro que aún **no** se han comprobado están marcadas como `V-xx` (§3) y se verificarán con las peticiones `P-xx` (§4). Nada del plan debe darlas por ciertas antes de eso.
+> 4. Las decisiones `D2-xx` (§6) están abiertas hasta que José Ángel las apruebe.
+
+---
+
+## 0. Cambios pedidos en la aprobación
+
+| ID | Cambio | Dónde |
+|---|---|---|
+| A2-1 | D2-04 separado en dos casos. **Error de lectura del GML** (falta `posList`, número impar de coordenadas, `uom` raro) → capa `fallida`, en `catastro.py`. **Geometría no válida** → `catastro.py` no decide (no conoce la finca): devuelve la parcela marcada como no válida, y decide el paso que une Catastro y geo: si toca la finca → `fallida`; si no → se ignora y se anota en `detalle`. `ParcelaInvalida` de `geo.cruzar_parcelas` tiene que acabar en `fallida`, nunca en un error 500. | F2-04, F2-12, D2-04, T2-17 a T2-20 |
+| A2-2 | Medir cuánto tardan P-01 y P-07 y proponer el timeout con esas cifras. | V-09, D2-02 |
+| A2-3 | Limitación: País Vasco y Navarra no están en el servicio de la D.G. del Catastro (darán `vacio`). Si el bbox cae allí, decirlo en el `motivo`. | F2-13, T2-16, §8 |
+| A2-4 | Licencia: CC BY 4.0, D.G. del Catastro (metadatos INSPIRE del WFS). Versionar los fixtures con esa atribución y enlazar la licencia de la web INSPIRE del Catastro. | V-11, `backend/tests/fixtures/README.md` |
+| A2-5 | Resto de decisiones: según la recomendación. Peticiones P-01 a P-07 autorizadas. | §4, §6 |
+
+## 1. Requisitos
+
+| ID | Requisito | Fuente |
+|---|---|---|
+| R2-01 | La URL base del WFS se configura con la variable de entorno `CATASTRO_WFS_URL` (la usarán para simular fallos). | E:141, C:§Servicio del Catastro |
+| R2-02 | Consulta por rectángulo: `service=wfs&version=2&request=getfeature&typenames=cp:CadastralParcel&srsname=EPSG::4258&bbox=LAT_MIN,LON_MIN,LAT_MAX,LON_MAX`, con la **latitud primero**. | E:45–49 |
+| R2-03 | Consulta por referencia: `service=wfs&version=2&request=getfeature&STOREDQUERIE_ID=GetParcel&srsname=EPSG::4258&refcat=...`. | E:51–55 |
+| R2-04 | De cada `cp:CadastralParcel`: `cp:nationalCadastralReference`, `cp:areaValue` (m²) y `gml:posList`. Los vértices vienen en pares (lat, lon) y hay que darles la vuelta. | E:57, C:§Servicio del Catastro |
+| R2-05 | No fiarse del código HTTP: casi siempre es 200. | E:59 |
+| R2-06 | `FeatureCollection` con parcelas → `ok`. | E:63 |
+| R2-07 | `ExceptionReport` con «No records founded» → `vacio`. | E:64 |
+| R2-08 | Cualquier otro `ExceptionReport`, HTTP ≠ 200, respuesta que no es XML o tiempo de espera agotado → `fallida`, con su `motivo`. | E:65, C:§Servicio del Catastro |
+| R2-09 | Si el Catastro falla, la finca se guarda igualmente, con la capa `catastro` en `fallida` y su motivo. `catastro.py` no lanza excepciones por fallos del servicio: devuelve el estado. | E:141, C:§Servicio del Catastro |
+| R2-10 | Tests sin red: XML guardados en `tests/fixtures` y `respx` / `CATASTRO_WFS_URL`. Cubrir los tres estados, el timeout y la respuesta no XML. | E:143, C:§Forma de trabajar 3 |
+| R2-11 | Funcionar con cualquier finca de España (multipolígonos y huecos en las parcelas, si los hay). | E:139 |
+| R2-12 | Mensajes (`motivo`) comprensibles para alguien que no es informático. | E:145, C:§Frontend |
+
+---
+
+## 2. Funciones previstas en `backend/app/catastro.py`
+
+Las parcelas salen en **EPSG:4258 con orden (lon, lat)**, la convención de la fase 1, listas para `geo.cruzar_parcelas`.
+
+| ID | Firma (orientativa) | Qué hace | Req. |
+|---|---|---|---|
+| F2-01 | `url_base() -> str` | Lee `CATASTRO_WFS_URL` **en cada llamada** (no al importar, para que los tests y los revisores puedan cambiarla). Por defecto `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx` (D2-01). | R2-01 |
+| F2-02 | `parametros_bbox(bbox) -> dict` | Parámetros de la consulta por rectángulo. Recibe la tupla de `geo.bbox_catastro` (latitud primero) y la formatea con 8 decimales (~1 mm). | R2-02 |
+| F2-03 | `parametros_parcela(refcat) -> dict` | Parámetros de `GetParcel`. Comprueba antes que `refcat` tiene el formato esperado (D2-07). | R2-03 |
+| F2-04 | `@dataclass ParcelaCatastro(refcat, area_catastro_m2, geometria, motivo_no_valida)` | Una parcela: geometría en (lon, lat). Si la geometría no es válida, `motivo_no_valida` lleva `explain_validity` y la parcela **se devuelve igual**, sin reparar (A2-1). | R2-04 |
+| F2-05 | `@dataclass ResultadoCapa(estado, motivo, parcelas, detalle)` | `estado` ∈ {`ok`, `vacio`, `fallida`}. `motivo` en lenguaje llano; `detalle` técnico (código HTTP, texto del `ExceptionReport`) para el log y como campo extra de la API (D2-05). | R2-06…R2-09, R2-12 |
+| F2-06 | `interpretar_respuesta(status_http, cuerpo: bytes) -> ResultadoCapa` | **Función pura**, sin red: aplica la tabla del enunciado. Es la que más se prueba con los fixtures. | R2-05…R2-08 |
+| F2-07 | `parsear_parcelas(raiz) -> list[ParcelaCatastro]` | Recorre los `cp:CadastralParcel`: refcat, `areaValue` (comprueba `uom`), y todas las superficies (`gml:PolygonPatch` o `gml:Polygon`) con `gml:exterior` y `gml:interior`. | R2-04, R2-11 |
+| F2-08 | `poslist_a_coordenadas(texto, dimension) -> list[tuple[lon, lat]]` | Parte el `posList`, comprueba que el número de valores es múltiplo de la dimensión e **invierte** cada par (lat, lon) → (lon, lat) con `geo.invertir_ejes` o equivalente. | R2-04 |
+| F2-09 | `consultar_bbox(geometria) -> ResultadoCapa` | `geo.bbox_catastro` → petición `httpx` con timeout → `interpretar_respuesta`. Captura timeout y errores de conexión → `fallida`. **Nunca lanza** por fallos del servicio. | R2-08, R2-09 |
+| F2-10 | `consultar_parcela(refcat) -> ResultadoCapa` | Igual con `GetParcel` (lo usa la Parte A para Lugo y Tenerife). | R2-03, R2-09 |
+| F2-12 | `analisis.analizar_catastro(finca) -> (ResultadoCapa, ResultadoCruce \| None)` (módulo nuevo `app/analisis.py`, el paso que une Catastro y geo) | `consultar_bbox`. Si `ok`: parcelas no válidas que **tocan** la finca → capa `fallida` («El Catastro devuelve la parcela X con un límite mal dibujado…»); las que no la tocan → se ignoran y se anotan en `detalle`. Para saber si la tocan sin repararla: `intersects` sobre la geometría tal cual; si GEOS no puede evaluarlo, se considera que la toca (lo prudente). Después `geo.cruzar_parcelas` con las válidas; `ParcelaInvalida` (o cualquier error de geometría) → `fallida`, **nunca** una excepción hacia la API. | R2-08, R2-09, A2-1 |
+| F2-13 | `posible_zona_foral(bbox) -> bool` | Rectángulos lon/lat aproximados de País Vasco y Navarra. Si el estado es `vacio` y el bbox cae allí, el `motivo` lo dice (A2-3). Es una pista, no una afirmación: los rectángulos incluyen también partes de provincias vecinas. | R2-12, A2-3 |
+| F2-11 | `_parser_xml_seguro()` | `lxml.etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False)`: el XML viene de fuera (y en las pruebas, de un servidor que no controlamos), así que no se resuelven entidades ni DTD externas (XXE). | R2-08 |
+
+**Orden en `interpretar_respuesta`:**
+1. HTTP ≠ 200 → `fallida` («El Catastro no ha respondido correctamente», detalle `HTTP 503`).
+2. El cuerpo no se puede leer como XML → `fallida` («El Catastro ha devuelto una respuesta que no se puede leer»).
+3. Raíz `ExceptionReport`: si algún `ExceptionText` contiene «No records founded» → `vacio`; si no → `fallida` con el texto en `detalle`.
+4. Raíz `FeatureCollection` → `parsear_parcelas`. Con parcelas → `ok` (aunque alguna tenga la geometría no válida: eso lo decide F2-12). Si una parcela no se puede **leer** → `fallida` (D2-04). Si no tiene parcelas → `vacio` (D2-03).
+5. Cualquier otra raíz → `fallida`.
+
+---
+
+## 3. Formato del Catastro: verificado con las peticiones del 2026-12-03
+
+Antes eran afirmaciones sin verificar. Resultado de comprobar cada una con P-01 a P-07 (detalle de cada respuesta en §4 y en `backend/tests/fixtures/README.md`):
+
+| ID | Afirmación | Resultado |
+|---|---|---|
+| V-01 | Raíz `wfs:FeatureCollection` (WFS 2.0) con `wfs:member` → `cp:CadastralParcel` | **Confirmado.** `{http://www.opengis.net/wfs/2.0}FeatureCollection`, con atributos `numberMatched`, `numberReturned` y `timeStamp`. |
+| V-02 | Espacios de nombres | **Confirmado:** `gml` = `http://www.opengis.net/gml/3.2`; `cp` = `http://inspire.ec.europa.eu/schemas/cp/4.0`; `wfs` = `http://www.opengis.net/wfs/2.0`; `ows` = `http://www.opengis.net/ows/1.1` (en los `ExceptionReport`). |
+| V-03 | Ruta de la geometría | **Confirmado:** `cp:geometry/gml:MultiSurface/gml:surfaceMember/gml:Surface/gml:patches/gml:PolygonPatch/gml:exterior` (y `gml:interior`) `/gml:LinearRing/gml:posList`. Los multipolígonos llevan varios `surfaceMember` (en P-07 hay 2 parcelas así). |
+| V-04 | `posList` con `srsDimension="2"` y pares (lat, lon) | **Confirmado.** Leídos como (lat, lon) e invertidos, Pinarejos cae en lon −2,087…−2,081 y lat 40,247…40,251; Lugo en lon −7,62, lat 42,93; Tenerife en lon −16,40, lat 28,44. |
+| V-05 | `cp:areaValue` con `uom="m2"` | **Confirmado** en todas las parcelas (1 936 en P-07). |
+| V-06 | Sin parcelas → `ExceptionReport` con «No records founded», HTTP 200 | **Confirmado.** Texto exacto: «No records founded for BBOX and SRS provided», `exceptionCode="OperationProcessingFailed"`, en `<![CDATA[...]]>`. |
+| V-07 | Otros errores → `ExceptionReport` con HTTP 200 y otro texto | **Confirmado** con P-05: «One or more BBOX values are null», mismo `exceptionCode`. **El `exceptionCode` no sirve para distinguir `vacio` de `fallida`**: hay que mirar el texto. |
+| V-08 | `GetParcel` de una referencia que no existe | **Resuelto:** `ExceptionReport` con «No se ha encontrado la parcela 00000A00000000 para el huso 4258». No contiene «No records founded» → según la tabla del enunciado es `fallida` (D2-06). |
+| V-09 | Límite de tamaño y tiempos | **Sin límite visible** con 0,05° × 0,05°: P-07 devolvió 1 937 parcelas (4,4 MB) con HTTP 200, pero tardó **45,6 s** (primer byte a los 44,7 s: el tiempo es del servidor, no de la descarga). P-01 (19 parcelas) tardó **0,69 s**. Una sola medición de cada uno. Ver D2-02. |
+| V-10 | Codificación | **Inconsistente:** el XML declara `encoding="ISO-8859-1"`, la cabecera HTTP dice `charset=utf-8`, y los únicos bytes no ASCII (en un comentario: «precisión») están en UTF-8. Los campos que se leen (refcat, `areaValue`, `posList`) son ASCII, así que no afecta. Se parsean los **bytes** con `lxml`, que sigue la declaración del XML; no se decodifica antes como texto. |
+| V-11 | Licencia | **Resuelto (A2-4):** CC BY 4.0, D.G. del Catastro, según los metadatos INSPIRE del servicio (comprobado por José Ángel). La web INSPIRE del Catastro tiene una sección «Licencia de acceso y uso»: <https://www.catastro.hacienda.gob.es/webinspire/index.html#licencia> (PDF: `documentos/Licencia.pdf`, no descargado). Los XML incluyen el comentario «Parcela Catastral de la D.G. del Catastro». |
+| V-12 | **Nuevo.** `numberReturned` coincide con el número de parcelas | **No siempre:** en P-07, `numberReturned="1937"` pero hay 1 936 `wfs:member`, todos `CadastralParcel` y sin refcats repetidas. En P-01 a P-03 coincide. **No se usa `numberReturned` para validar nada**; se cuentan los `member`. |
+| V-13 | **Nuevo.** Geometrías no válidas en datos reales | **Existen.** En P-07, 2 de 1 936: `7341002WK7574S` («Ring Self-intersection», `areaValue` 2 567) y `7445401WK7574N` («Self-intersection», multipolígono degenerado de ~2 m con `areaValue` 0). **En P-01 (Pinarejos), P-02 y P-03, todas son válidas.** P-07 tiene también 14 parcelas con huecos. |
+| V-14 | **Nuevo, sin verificar.** País Vasco y Navarra devuelven `vacio` (A2-3) | No se ha hecho la petición. Si se quiere comprobar: P-08 (§4). |
+
+## 4. Peticiones reales al Catastro (pendientes de tu confirmación)
+
+**No se hará ninguna hasta que lo confirmes.** Cada respuesta se guarda tal cual (bytes sin tocar) en `backend/tests/fixtures/`, con el código HTTP y las cabeceras en un `.headers.txt` al lado, y se anota en `backend/tests/fixtures/README.md` la URL exacta, la fecha y para qué sirve.
+
+Base: `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx` (la del enunciado, E:48). Común a todas: `service=wfs&version=2&request=getfeature&srsname=EPSG::4258`.
+
+| ID | Para qué | URL completa | Fixture |
+|---|---|---|---|
+| P-01 | `ok` con varias parcelas: las de Pinarejos (Parte A, pregunta 2). bbox calculado con `geo.bbox_catastro` sobre la finca transformada con la rejilla del IGN. | `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx?service=wfs&version=2&request=getfeature&typenames=cp:CadastralParcel&srsname=EPSG::4258&bbox=40.24772096,-2.08679277,40.25136616,-2.08147808` | `bbox_pinarejos.xml` |
+| P-02 | `ok` con una parcela por referencia: Lugo (Parte A, pregunta 3). | `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx?service=wfs&version=2&request=getfeature&STOREDQUERIE_ID=GetParcel&srsname=EPSG::4258&refcat=27023A14100219` | `parcela_27023A14100219.xml` |
+| P-03 | Ídem, Tenerife (huso 28). | `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx?service=wfs&version=2&request=getfeature&STOREDQUERIE_ID=GetParcel&srsname=EPSG::4258&refcat=38043A01700438` | `parcela_38043A01700438.xml` |
+| P-04 | `vacio`: rectángulo de ~100 m en el mar, entre la costa de Valencia y Ibiza (lat 39,000, lon 1,000). | `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx?service=wfs&version=2&request=getfeature&typenames=cp:CadastralParcel&srsname=EPSG::4258&bbox=39.00000000,1.00000000,39.00100000,1.00100000` | `bbox_mar.xml` |
+| P-05 | `fallida` con un `ExceptionReport` real que no es «No records founded»: bbox mal escrito. | `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx?service=wfs&version=2&request=getfeature&typenames=cp:CadastralParcel&srsname=EPSG::4258&bbox=abc` | `bbox_mal_formado.xml` |
+| P-06 | Qué devuelve `GetParcel` con una referencia que no existe (V-08). | `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx?service=wfs&version=2&request=getfeature&STOREDQUERIE_ID=GetParcel&srsname=EPSG::4258&refcat=00000A00000000` | `parcela_inexistente.xml` |
+| P-07 | **Opcional** (V-09): rectángulo grande, de ~0,05° × 0,05° (~4 × 5,5 km) alrededor de Pinarejos, para saber si hay límite. **Puede ser una respuesta de varios MB**; no se versionaría salvo que sea pequeña o un `ExceptionReport`. | `http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx?service=wfs&version=2&request=getfeature&typenames=cp:CadastralParcel&srsname=EPSG::4258&bbox=40.22500000,-2.10900000,40.27500000,-2.05900000` | (solo para mirar; D2-08) |
+
+**Cómo se harían:** una a una, con `curl` (`--max-time 60`, `-D` para guardar las cabeceras), con un `User-Agent` genérico, sin datos personales y con unos segundos de pausa entre ellas. Después te enseño, de cada una: código HTTP, `Content-Type`, tamaño, raíz del XML y número de parcelas.
+
+**Resultados (2026-12-03):**
+
+| ID | HTTP | Tamaño | Tiempo total | Raíz | Parcelas | Fixture |
+|---|---|---|---|---|---|---|
+| P-01 | 200 | 43 340 B | 0,69 s | `FeatureCollection` | 19 (todas válidas) | `bbox_pinarejos.xml` |
+| P-02 | 200 | 4 246 B | 0,08 s | `FeatureCollection` | 1 (`areaValue` 18 409 m²) | `parcela_27023A14100219.xml` |
+| P-03 | 200 | 27 652 B | 0,18 s | `FeatureCollection` | 1 (`areaValue` 1 944 084 m²) | `parcela_38043A01700438.xml` |
+| P-04 | 200 | 313 B | 0,09 s | `ExceptionReport` | 0: «No records founded for BBOX and SRS provided» | `bbox_mar.xml` |
+| P-05 | 200 | 301 B | 0,07 s | `ExceptionReport` | 0: «One or more BBOX values are null» | `bbox_mal_formado.xml` |
+| P-06 | 200 | 332 B | 0,07 s | `ExceptionReport` | 0: «No se ha encontrado la parcela … para el huso 4258» | `parcela_inexistente.xml` |
+| P-07 | 200 | 4 431 695 B | **45,6 s** | `FeatureCollection` | 1 936 (2 no válidas, 14 con hueco, 2 multipolígono) | No se versiona; extracto de 4 parcelas en `extracto_casos_especiales.xml` |
+
+Las cabeceras se guardan sin `Set-Cookie`. Un `.gitattributes` evita que git cambie los finales de línea de los XML.
+
+**Opcional, no autorizada:** P-08, un bbox pequeño en Pamplona, para verificar V-14.
+
+**Sin petición real** (simulados con `respx`): HTTP ≠ 200, respuesta que no es XML (HTML de error), timeout y error de conexión. No hace falta provocarlos en el servicio real.
+
+---
+
+## 5. Tests y trazabilidad
+
+Fichero `backend/tests/test_catastro.py`. Ninguno usa la red: `respx` intercepta `httpx` y falla si se escapa alguna petición (`assert_all_mocked`).
+
+| ID | Entrada | Resultado esperado | Req. |
+|---|---|---|---|
+| T2-01 | `CATASTRO_WFS_URL` con un host inventado (`monkeypatch.setenv`) + `respx` sobre ese host | La petición va a ese host, no al Catastro real | R2-01 |
+| T2-02 | `parametros_bbox` con el bbox de Pinarejos | `bbox=40.24772096,-2.08679277,...`: **latitud primero**; el resto de parámetros como en E:48 | R2-02 |
+| T2-03 | `parametros_parcela("27023A14100219")` | Parámetros como en E:54, con `STOREDQUERIE_ID` escrito así | R2-03 |
+| T2-04 | Fixture P-01 → `interpretar_respuesta(200, ...)` | `ok`; refcats, `areaValue` y número de parcelas iguales a los del fixture (contados aparte, no con el parser) | R2-04, R2-06 |
+| T2-05 | **Test lat/lon**: parcelas del fixture P-01 | Todas las coordenadas con x ∈ [−2,2; −2,0] (lon) e y ∈ [40,2; 40,3] (lat). Además, al menos una parcela **se cruza con Pinarejos** (`geo.cruzar_parcelas` no vacío). Falla si no se invierten los pares | R2-04 |
+| T2-06 | Fixtures P-02 y P-03 | `ok`, una parcela cada uno, refcat y `areaValue` correctos; coordenadas dentro de Lugo (lon ~−7,5) y de Tenerife (lon ~−16,5) | R2-04 |
+| T2-07 | Fixture P-04 | `vacio`, sin parcelas | R2-07 |
+| T2-08 | Fixture P-05 | `fallida`; el texto del `ExceptionReport` queda en `detalle`, no en `motivo` | R2-08, R2-12 |
+| T2-09 | Fixture P-06 | Según lo que devuelva (V-08) y D2-06 | R2-03, R2-08 |
+| T2-10 | **Parametrizado**, con `respx`: HTTP 500 y 503 con cuerpo XML válido; HTTP 200 con HTML; HTTP 200 vacío; `httpx.TimeoutException`; `httpx.ConnectError` | Siempre `fallida`, con `motivo` legible y sin lanzar excepción | R2-05, R2-08, R2-09 |
+| T2-11 | HTTP **500 con un `FeatureCollection` válido** | `fallida`: manda el código HTTP (orden de §2) | R2-05, R2-08 |
+| T2-12 | `extracto_casos_especiales.xml` (parcelas **reales**) | `16172A00909004` → `MultiPolygon` de 2 partes; `16172A01000179` → `Polygon` con 1 hueco; las dos no válidas se devuelven con `motivo_no_valida`, sin reparar; estado `ok` | R2-11, A2-1 |
+| T2-13 | Fixtures sintéticos mínimos (generados en el test a partir de `parcela_27023A14100219.xml`, cambiando una sola cosa): `posList` con número impar de valores, sin `posList`, sin `areaValue`, `uom` distinto de `m2` | `fallida`, indicando la parcela en `detalle` (D2-04) | R2-04 |
+| T2-14 | XML con una entidad externa (`<!DOCTYPE ... SYSTEM "file:///...">`) | No se resuelve; `fallida`, sin leer ficheros locales | R2-08 |
+| T2-16 | `respx` devuelve `bbox_mar.xml` para un bbox en Pamplona; y otro en Cuenca | Los dos `vacio`; el de Pamplona menciona País Vasco y Navarra en el `motivo`, el de Cuenca no | R2-12, A2-3 |
+| T2-17 | `analizar_catastro` con `respx` devolviendo `extracto_casos_especiales.xml` y una finca que **toca** `7341002WK7574S` | Capa `fallida`; el `motivo` nombra la parcela; ninguna excepción | A2-1 |
+| T2-18 | Igual, con una finca que **no toca** las parcelas no válidas | Capa `ok`; las no válidas aparecen en `detalle` como ignoradas; el cruce se hace con las demás | A2-1 |
+| T2-19 | `geo.cruzar_parcelas` forzado a lanzar `ParcelaInvalida` (con `monkeypatch`) | `analizar_catastro` devuelve `fallida`, no lanza | A2-1, R2-09 |
+| T2-20 | `analizar_catastro` con `respx` devolviendo `bbox_pinarejos.xml` y la finca Pinarejos | `ok`; `sum(pct_finca)` ≈ 100 (o, si no, `sin_cubrir_m2` lo explica) | R2-06 |
+| T2-15 | El timeout configurado | `httpx` se llama con el timeout de D2-02 (con `respx` y un `side_effect` que comprueba la petición) | R2-08 |
+
+| Req. | Tests |
+|---|---|
+| R2-01 | T2-01 |
+| R2-02 | T2-02 |
+| R2-03 | T2-03, T2-09 |
+| R2-04 | T2-04, T2-05, T2-06, T2-13 |
+| R2-05 | T2-10, T2-11 |
+| R2-06 | T2-04, T2-20 |
+| R2-07 | T2-07 |
+| R2-08 | T2-08, T2-09, T2-10, T2-11, T2-14, T2-15, T2-17, T2-19 |
+| R2-09 | T2-10, T2-19 |
+| R2-10 | Todos: sin red |
+| R2-11 | T2-12 |
+| A2-1 | T2-12, T2-17, T2-18, T2-19 |
+| A2-3 | T2-16 |
+| R2-12 | T2-08, T2-10, T2-16 |
+
+---
+
+## 6. Decisiones para José Ángel
+
+| ID | Decisión | Opciones | Recomendación |
+|---|---|---|---|
+| D2-01 | Qué contiene `CATASTRO_WFS_URL` | (a) Solo el endpoint (`http://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx`); los parámetros los pone el código. (b) La URL con `service=...&version=...` ya puestos. | **(a)**, y si trae query se **combina** con la nuestra sin duplicar. Valor por defecto, el del enunciado; documentado en `.env.example`. |
+| D2-02 | Timeout (A2-2) | Valor por defecto, con las mediciones de V-09: P-01 (19 parcelas) 0,69 s; P-07 (1 937 parcelas) 45,6 s, casi todo de servidor (~23 ms por parcela) | **Propuesta: 30 s**, configurable con `CATASTRO_TIMEOUT_S`. Da 40 veces de margen a una finca como Pinarejos y, extrapolando de forma lineal (una sola medición), cubre rectángulos de hasta ~1 300 parcelas. Un rectángulo como P-07 acabaría en `fallida` («el Catastro ha tardado demasiado»), documentado como limitación (D2-08). Un valor mayor bloquearía la API demasiado tiempo (el análisis es síncrono). **Pendiente de tu visto bueno.** |
+| D2-03 | `FeatureCollection` **sin** parcelas (no está en la tabla del enunciado) | `vacio` o `fallida` | **`vacio`**: es una respuesta correcta sin datos. Se documenta. |
+| D2-04 | Parcelas que no se pueden leer o no son válidas | — | **Decidido (A2-1):** error de lectura → `fallida` en `catastro.py`; geometría no válida → la decide `analizar_catastro` (F2-12) según toque o no la finca. Nunca se repara. |
+| D2-05 | Dónde va el detalle técnico | Solo `motivo` (llano), o `motivo` + campo extra `detalle` | **`motivo` + `detalle`** (el contrato permite añadir campos, nunca quitar). El frontend muestra `motivo`. |
+| D2-06 | `GetParcel` de una referencia que no existe | V-08: devuelve «No se ha encontrado la parcela …», que no es «No records founded». (a) `fallida`, aplicando la tabla del enunciado al pie de la letra. (b) `vacio`, porque en la práctica significa «no hay datos». | **(a) `fallida`**, con el motivo «No existe ninguna parcela con la referencia …». Sigue la tabla, que es lo que comprobarán automáticamente. Solo afecta a `GetParcel` (Parte A). |
+| D2-07 | Validar el formato de `refcat` antes de pedirla | No validar, o exigir 14 (o 20) caracteres alfanuméricos | **Validar** 14 o 20 alfanuméricos: evita mandar texto arbitrario en la URL. |
+| D2-08 | Rectángulos grandes (V-09) | (a) Una sola petición; si el Catastro da error, `fallida` con el motivo. (b) Partir el rectángulo en trozos y unir los resultados. | **(a)** en esta fase, y documentarlo como limitación. Hacer P-07 para saber dónde está el límite. (b) solo si sobra tiempo. |
+| D2-09 | Versionar en un repo público las respuestas reales del Catastro | Versionarlas con atribución, o generar fixtures sintéticos con la misma estructura | **Versionarlas con atribución**, **si** la licencia lo permite (V-11). Si no, sintéticos. |
+| D2-10 | Coincidencia del texto «No records founded» (texto real en V-06) | Exacta, o insensible a mayúsculas y aceptando también «No records found» | **Contiene «no records found»** sin distinguir mayúsculas (cubre las dos variantes). Se documenta. |
+| D2-11 | Reintentos ante timeout o 5xx | Ninguno, o uno | **Ninguno**: la finca se guarda igual con `fallida`; un reintento duplica el tiempo de espera de la API. |
+| D2-12 | Dependencias nuevas | `httpx`, `lxml`, `respx`, con versión fijada | Las tres, con la versión que instale `pip` hoy, fijada en `requirements*.txt`. |
+
+---
+
+## 7. Alternativas descartadas
+
+| Alternativa | Motivo |
+|---|---|
+| `requests` en lugar de `httpx` | `respx` simula `httpx` de forma directa y sin red; además `httpx` tiene timeouts explícitos. |
+| `xml.etree` de la biblioteca estándar | Peor manejo de espacios de nombres y sin las opciones de seguridad de `lxml` que se usan aquí. |
+| `OWSLib` (cliente WFS) | Más dependencias y lógica que no controlamos; el enunciado da las URLs exactas. |
+| Decidir el estado por el código HTTP o por el `Content-Type` | El enunciado (E:59) dice que no basta; se decide por el contenido. |
+| Buscar elementos por nombre local ignorando el espacio de nombres | Más tolerante, pero puede leer elementos que no son los que creemos. Se usan las URIs exactas del fixture (V-02). |
+| Grabar las respuestas con una librería tipo VCR | Más magia; los ficheros XML a mano son más fáciles de leer y de explicar. |
+| Llamar al Catastro real en algún test, aunque sea marcado | Prohibido por E:143 y C:§Forma de trabajar 3. |
+
+---
+
+## 8. Limitaciones conocidas
+
+- **País Vasco y Navarra** tienen catastro propio (foral) y no están en el servicio de la D.G. del Catastro: una finca allí dará `vacio` (A2-3; sin verificar, V-14). El `motivo` lo sugiere cuando el bbox cae en esa zona (F2-13).
+- **Rectángulos con muchas parcelas:** el tiempo crece con el número de parcelas (V-09); con el timeout de D2-02 acaban en `fallida`. No se parte el rectángulo (D2-08).
+- **Datos que cambian:** los fixtures son del 2026-12-03; el Catastro real puede devolver otras parcelas más adelante.
+- `numberReturned` no es fiable (V-12) y la codificación declarada no coincide con la real (V-10); el parser no depende de ninguna de las dos.
+
+## 9. Commits previstos (los hace José Ángel)
+
+1. `chore: dependencias httpx, lxml y respx`
+2. `docs: plan de la fase 2 (catastro.py) con el formato verificado`
+3. `test: fixtures reales del Catastro con atribución CC BY 4.0`
+4. `feat(catastro): URLs de bbox y GetParcel con CATASTRO_WFS_URL` + tests
+5. `feat(catastro): parseo del GML de parcelas` + tests
+6. `feat(catastro): estados ok/vacio/fallida y consulta con timeout` + tests
+7. `feat(analisis): unir Catastro y cruce, parcelas no válidas` + tests
+
+Claude deja cada cambio listo con `pytest` pasando y el mensaje propuesto, y espera al commit antes del siguiente.
