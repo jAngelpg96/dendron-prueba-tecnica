@@ -21,6 +21,12 @@ from shapely.geometry.base import BaseGeometry
 from app.catastro import FALLIDA, OK, ParcelaCatastro, ResultadoCapa, consultar_bbox
 from app.geo import ParcelaInvalida, ResultadoCruce, cruzar_parcelas
 
+MOTIVO_SIN_CRUCES = (
+    "El Catastro tiene parcelas en los alrededores, pero ninguna dentro del límite de "
+    "la finca. Puede pasar si la finca está en una zona que el Catastro no divide en "
+    "parcelas, como un camino o un río."
+)
+
 MOTIVO_ERROR_CRUCE = (
     "No se ha podido calcular qué parte de la finca ocupa cada parcela del Catastro. "
     "Prueba más tarde o revisa el límite de la finca."
@@ -67,7 +73,16 @@ def analizar_catastro(finca: BaseGeometry) -> tuple[ResultadoCapa, ResultadoCruc
     Devuelve la capa y, solo si es ok, el resultado del cruce. Nunca lanza por
     fallos del servicio ni por errores de geometría de las parcelas.
     """
-    capa = consultar_bbox(finca)
+    return analizar_capa(finca, consultar_bbox(finca))
+
+
+def analizar_capa(
+    finca: BaseGeometry, capa: ResultadoCapa
+) -> tuple[ResultadoCapa, ResultadoCruce | None]:
+    """Igual que analizar_catastro, con la capa ya obtenida (de la red o de un fichero).
+
+    La usa también la Parte A en modo --offline, con las respuestas guardadas.
+    """
     if capa.estado != OK:
         return capa, None
 
@@ -100,4 +115,7 @@ def analizar_catastro(finca: BaseGeometry) -> tuple[ResultadoCapa, ResultadoCruc
         if no_validas
         else None
     )
-    return ResultadoCapa(OK, None, capa.parcelas, _unir(capa.detalle, ignoradas)), cruce
+    # Estado ok: la respuesta del Catastro es correcta. Si no se cruza ninguna
+    # parcela, se explica en el motivo (sin_cubrir_m2 = superficie de la finca).
+    motivo = None if cruce.cruces else MOTIVO_SIN_CRUCES
+    return ResultadoCapa(OK, motivo, capa.parcelas, _unir(capa.detalle, ignoradas)), cruce

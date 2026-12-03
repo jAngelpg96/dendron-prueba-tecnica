@@ -9,7 +9,7 @@ from shapely.errors import GEOSException
 
 import app.analisis as analisis
 from app.analisis import analizar_catastro
-from app.catastro import FALLIDA, OK, URL_CATASTRO_POR_DEFECTO, VACIO
+from app.catastro import FALLIDA, OK, URL_CATASTRO_POR_DEFECTO, VACIO, interpretar_respuesta
 from app.geo import ParcelaInvalida, preparar_finca
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -133,3 +133,29 @@ def test_capa_vacia_o_fallida_no_cruza(respx_mock, monkeypatch, fichero, kwargs,
     capa, cruce = analizar_catastro(FINCA_LEJOS)
     assert capa.estado == estado
     assert cruce is None
+
+
+def test_ok_sin_ninguna_parcela_dentro_lo_explica_en_el_motivo(respx_mock):
+    """Finca en un hueco entre parcelas: capa ok, cruce vacío y motivo en lenguaje llano."""
+    _responder(respx_mock, "extracto_casos_especiales.xml")
+    # 16172A01000179 tiene un hueco: una finca pequeña en su interior no toca ninguna parcela.
+    (hueco,) = [
+        p.geometria.interiors[0]
+        for p in interpretar_respuesta(
+            200, (FIXTURES / "extracto_casos_especiales.xml").read_bytes()
+        ).parcelas
+        if p.refcat == "16172A01000179"
+    ]
+    # Finca sintética del test: el hueco encogido ~0,5 m para que no toque su borde.
+    finca = shapely.Polygon(hueco).buffer(-0.5e-5)
+    capa, cruce = analizar_catastro(finca)
+    assert capa.estado == OK
+    assert cruce.cruces == []
+    assert cruce.sin_cubrir_m2 == pytest.approx(cruce.superficie_finca_m2)
+    assert capa.motivo.startswith("El Catastro tiene parcelas en los alrededores")
+
+
+def test_ok_con_parcelas_dentro_no_lleva_motivo(respx_mock):
+    _responder(respx_mock, "bbox_pinarejos.xml")
+    capa, _ = analizar_catastro(preparar_finca(PINAREJOS_WKT, "EPSG:23030").geometria_etrs89)
+    assert capa.motivo is None
